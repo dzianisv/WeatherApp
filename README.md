@@ -1,4 +1,4 @@
-# Weather Disc — prototype v0.1.0
+# WeatherApp — prototype v0.1.0
 
 Android (Kotlin + Jetpack Compose) weather app in the style of the reference
 screenshots: swipe pages Overview / Temperature / Precipitation / Air, each with

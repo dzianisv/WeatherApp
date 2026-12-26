@@ -20,8 +20,8 @@ jobs:
           AAPT=$ANDROID_HOME/build-tools/35.0.0/aapt2
           APK=$(ls app/build/outputs/apk/release/*.apk)
           $AAPT dump badging "$APK" | head -3
-          cp "$APK" weather-disc-${{ github.ref_name }}.apk
+          cp "$APK" weatherapp-${{ github.ref_name }}.apk
       - uses: softprops/action-gh-release@v2
         with:
-          files: weather-disc-${{ github.ref_name }}.apk
+          files: weatherapp-${{ github.ref_name }}.apk
           body: "Prototype build. Debug-signed (CI keystore) — a future properly-signed build needs a reinstall. OpenWeather key is compiled in from the CI secret, per owner decision."

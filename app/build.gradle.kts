@@ -12,10 +12,10 @@ val owKey: String = System.getenv("OPENWEATHER_API_KEY")
     } ?: "")
 
 android {
-    namespace = "app.weatherdisc"
+    namespace = "app.weatherapp"
     compileSdk = 35
     defaultConfig {
-        applicationId = "app.weatherdisc"
+        applicationId = "app.weatherapp"
         minSdk = 26
         targetSdk = 35
         versionCode = 1

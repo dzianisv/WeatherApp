@@ -334,6 +334,7 @@ class MainActivity : ComponentActivity() {
 
     var units by remember { mutableStateOf(prefs.getString("units", "imperial") ?: "imperial") }
     var lastTarget by remember { mutableStateOf<Triple<Double, Double, String>?>(null) }
+    var skiData by remember { mutableStateOf<List<Pair<Resort, Wx>>?>(null) }
     fun loadLatLon(lat: Double, lon: Double, name: String) {
         lastTarget = Triple(lat, lon, name)
         val u = units
@@ -420,7 +421,6 @@ class MainActivity : ComponentActivity() {
 
     var week by remember { mutableStateOf(true) }
     var dayIdx by remember { mutableStateOf(0) }
-    var skiData by remember { mutableStateOf<List<Pair<Resort, Wx>>?>(null) }
     val pager = rememberPagerState(pageCount = { 5 })
     Column(Modifier.fillMaxSize().background(Bg)) {
         Row(Modifier.fillMaxWidth().padding(16.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {

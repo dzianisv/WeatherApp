@@ -105,13 +105,20 @@ object Api {
         val dayNames = listOf("SUN","MON","TUE","WED","THU","FRI","SAT")
         val days = byDay.entries.take(7).mapIndexed { idx, (date, items) ->
             var hi = Double.MIN_VALUE; var lo = Double.MAX_VALUE; var pop = 0.0
-            var rainMm = 0.0; var snowMm = 0.0; var c = "Clear"
+            var rainMm = 0.0; var snowMm = 0.0; var snowW = 0.0; var rainW = 0.0; var c = "Clear"
             for (it in items) {
                 val mm = it.getJSONObject("main")
                 hi = max(hi, mm.getDouble("temp_max")); lo = min(lo, mm.getDouble("temp_min"))
                 pop = max(pop, it.optDouble("pop", 0.0))
                 rainMm += it.optJSONObject("rain")?.optDouble("3h", 0.0) ?: 0.0
                 snowMm += it.optJSONObject("snow")?.optDouble("3h", 0.0) ?: 0.0
+                // Type by TEMPERATURE-WEIGHTED volume, not raw volume: snow falls
+                // at/below freezing, rain above it. Raw-volume majority mislabels
+                // Tahoe days (warm wet evening outweighs a snowy cold day).
+                val entryTempC = (mm.getDouble("temp") - 32) * 5 / 9
+                val vol = (it.optJSONObject("rain")?.optDouble("3h", 0.0) ?: 0.0) +
+                          (it.optJSONObject("snow")?.optDouble("3h", 0.0) ?: 0.0)
+                if (vol > 0) { if (entryTempC <= 1.0) snowW += vol else rainW += vol }
                 if (it.getString("dt_txt").substring(11, 13) == "12") c = it.getJSONArray("weather").getJSONObject(0).getString("main")
             }
             val cal = java.util.Calendar.getInstance()
@@ -119,7 +126,7 @@ object Api {
             cal.set(parts[0], parts[1] - 1, parts[2])
             DayF(if (idx == 0) "TODAY" else dayNames[cal.get(java.util.Calendar.DAY_OF_WEEK) - 1],
                 hi.roundToInt(), lo.roundToInt(), c, (pop * 100).roundToInt(),
-                if (imp) (rainMm + snowMm) / 25.4 else rainMm + snowMm, snowMm > rainMm)
+                if (imp) (rainMm + snowMm) / 25.4 else rainMm + snowMm, snowW >= rainW)
         }
         val today = days.firstOrNull()
         val hourly = (0 until min(8, list.length())).map { list.getJSONObject(it).getJSONObject("main").getDouble("temp").roundToInt() }

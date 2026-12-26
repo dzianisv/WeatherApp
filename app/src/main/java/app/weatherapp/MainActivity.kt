@@ -323,15 +323,6 @@ class MainActivity : ComponentActivity() {
             try { wx = Api.load(lat, lon, name, u) } catch (e: Exception) { error = "Couldn't load weather: ${e.message}" }
         }
     }
-    fun onUnitsChange(u: String) {
-        units = u
-        prefs.edit().putString("units", u).apply()
-        val t = lastTarget
-        if (t != null) loadLatLon(t.first, t.second, t.third)
-        else if (prefs.getString("mode", "gps") == "city" && prefs.contains("lat")) {
-            loadLatLon(prefs.getFloat("lat", 0f).toDouble(), prefs.getFloat("lon", 0f).toDouble(), prefs.getString("name", "") ?: "")
-        } else loadFromGps()
-    }
     fun loadFromGps() {
         try {
             val fused = LocationServices.getFusedLocationProviderClient(ctx)
@@ -340,6 +331,15 @@ class MainActivity : ComponentActivity() {
                     .addOnSuccessListener { loc -> if (loc != null) loadLatLon(loc.latitude, loc.longitude, "Current location") else error = "Location unavailable" }
             }
         } catch (e: Exception) { error = "Location unavailable" }
+    }
+    fun onUnitsChange(u: String) {
+        units = u
+        prefs.edit().putString("units", u).apply()
+        val t = lastTarget
+        if (t != null) loadLatLon(t.first, t.second, t.third)
+        else if (prefs.getString("mode", "gps") == "city" && prefs.contains("lat")) {
+            loadLatLon(prefs.getFloat("lat", 0f).toDouble(), prefs.getFloat("lon", 0f).toDouble(), prefs.getString("name", "") ?: "")
+        } else loadFromGps()
     }
     val permLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { res ->
         if (res.values.any { it }) loadFromGps() else { /* denied: search fallback stays available */ }
@@ -406,7 +406,7 @@ class MainActivity : ComponentActivity() {
             Text("GPS · ${w.place}", color = Color.White, fontSize = 15.sp, modifier = Modifier.clickable { saveGps(); loadFromGps() })
             Text("Search city", color = Gold, fontSize = 15.sp, modifier = Modifier.clickable { showSearch = true })
         }
-        UnitsToggle(units, onUnitsChange)
+        UnitsToggle(units) { onUnitsChange(it) }
         HorizontalPager(state = pager, modifier = Modifier.weight(1f)) { page ->
             when (page) {
                 0 -> OverviewPage(w)

@@ -1,0 +1,55 @@
+# WeatherApp — store listing (ASO, per app-store-optimization skill)
+
+## Google Play (primary)
+- **Title (25/30):** WeatherApp — Live Weather
+- **Short description (78/80):** Animated live weather: rain & snow discs, temperature, wind — for any place.
+- **Category:** Weather
+- **Full description:**
+Weather, beautifully alive.
+
+WeatherApp turns live weather into motion: rain and snow fall onto a floating
+disc at the real precipitation rate, the wind vane spins at the real wind
+speed, and every number comes live from OpenWeatherMap.
+
+• Overview — giant temperature, condition and an 8-day strip at a glance
+• Precipitation — rate, chance and type, with a week graph and day scrubber
+• Temperature — feels-like, high/low, humidity and dew point
+• Air — wind speed, gusts, direction, visibility, pressure and AQI
+• Any place on Earth — GPS for where you are, search for anywhere else
+
+No account. No ads. Your location is used only to show your local weather and
+is never stored or shared.
+
+Download WeatherApp and see your weather move.
+- **Feature graphic:** feature-graphic.png (1024×500)
+- **Phone screenshots (1080×1920, order = conversion order per ASO skill):**
+  1. shot-1-overview.png — "Weather, beautifully alive" (hero/value)
+  2. shot-2-precipitation.png — "See the storm coming" (differentiator)
+  3. shot-3-temperature.png — "Every degree, in detail"
+  4. shot-4-air.png — "Feel the wind"
+  5. shot-5-search.png — "Any place on Earth"
+  Note: marketing renders of the real UI; hero values are live OpenWeatherMap
+  data for Truckee, CA (25 Dec 2026). Replace with device captures before
+  production promotion if Play review asks.
+- **Privacy policy:** privacy-policy.md (repo URL)
+- **Data safety (Play):** Location (approximate + precise) — collected, not
+  shared, used only for app functionality (weather for the shown place);
+  transmitted to OpenWeatherMap to fetch the forecast. No other data collected.
+  No data sold. Data encrypted in transit. No account, no deletion request
+  mechanism needed (nothing stored server-side — there is no server).
+
+## Apple App Store fields (prepared, if an iOS version ever ships)
+- **Name (20/30):** WeatherApp — Live Weather → Apple counts: "WeatherApp — Live Weather" is 25 chars; use "WeatherApp Live Weather" (23) if the dash build is rejected.
+- **Subtitle (29/30):** Animated rain, snow & wind
+- **Keywords (100 bytes, validated — no dupes vs name/subtitle, no spaces):**
+  forecast,rain,snow,wind,temperature,storm,radar,widget,precipitation,ski
+  (71 bytes; terms not in name/subtitle: name has weather/live, subtitle has
+  animated/rain/snow/wind — NOTE rain/snow/wind repeat subtitle words and waste
+  space on Apple; alternate field without them:
+  forecast,storm,radar,widget,precipitation,ski,hourly,daily,alerts,climate — 74 bytes)
+- **Promotional text (≤170):** New: the precipitation disc — rain and snow fall at the real rate for your exact place. Live OpenWeatherMap data, no account, no ads.
+
+## Paid feature (proposal, Den to pick)
+See chat 2026-12-25: options = Pro unlock (widgets + severe alerts + hourly
+disc), Ski Pack (snow depth / new-snow for resorts), or one-time "Supporter"
+unlock. Nothing paywalled in v0.2.0.

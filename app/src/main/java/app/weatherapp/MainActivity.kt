@@ -265,7 +265,13 @@ class MainActivity : ComponentActivity() {
     var wx by remember { mutableStateOf<Wx?>(null) }
     var error by remember { mutableStateOf<String?>(null) }
     var showSearch by remember { mutableStateOf(false) }
-    var askedPerm by remember { mutableStateOf(false) }
+    val prefs = remember { ctx.getSharedPreferences("weatherapp", android.content.Context.MODE_PRIVATE) }
+    var askedPerm by remember { mutableStateOf(prefs.getBoolean("onboarded", false)) }
+    fun saveGps() { prefs.edit().putBoolean("onboarded", true).putString("mode", "gps").apply() }
+    fun saveCity(lat: Double, lon: Double, name: String) {
+        prefs.edit().putBoolean("onboarded", true).putString("mode", "city")
+            .putFloat("lat", lat.toFloat()).putFloat("lon", lon.toFloat()).putString("name", name).apply()
+    }
 
     fun loadLatLon(lat: Double, lon: Double, name: String) {
         scope.launch {
@@ -295,8 +301,8 @@ class MainActivity : ComponentActivity() {
         return
     }
     if (showSearch) {
-        SearchScreen(onPick = { c -> showSearch = false; loadLatLon(c.lat, c.lon, c.name) },
-            onGps = { showSearch = false; loadFromGps() }, onBack = { showSearch = false })
+        SearchScreen(onPick = { c -> showSearch = false; saveCity(c.lat, c.lon, c.name); loadLatLon(c.lat, c.lon, c.name) },
+            onGps = { showSearch = false; saveGps(); loadFromGps() }, onBack = { showSearch = false })
         return
     }
     if (wx == null && error == null && !askedPerm) {
@@ -306,10 +312,10 @@ class MainActivity : ComponentActivity() {
             Text("Weather where you are", color = Color.White, fontSize = 30.sp, fontWeight = FontWeight.Bold)
             Text("Your location is used only to show local weather. Nothing is stored or shared.",
                 color = Grey, modifier = Modifier.padding(top = 12.dp))
-            Button(onClick = { askedPerm = true; permLauncher.launch(arrayOf(Manifest.permission.ACCESS_COARSE_LOCATION, Manifest.permission.ACCESS_FINE_LOCATION)) },
+            Button(onClick = { askedPerm = true; saveGps(); permLauncher.launch(arrayOf(Manifest.permission.ACCESS_COARSE_LOCATION, Manifest.permission.ACCESS_FINE_LOCATION)) },
                 colors = ButtonDefaults.buttonColors(containerColor = Gold, contentColor = Color.Black),
                 modifier = Modifier.padding(top = 24.dp).fillMaxWidth()) { Text("Use my location") }
-            TextButton(onClick = { askedPerm = true; showSearch = true }) { Text("Choose a city instead", color = Blue) }
+            TextButton(onClick = { askedPerm = true; prefs.edit().putBoolean("onboarded", true).apply(); showSearch = true }) { Text("Choose a city instead", color = Blue) }
         }
         return
     }
@@ -325,7 +331,17 @@ class MainActivity : ComponentActivity() {
         Column(Modifier.fillMaxSize().background(Bg), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
             CircularProgressIndicator(color = Gold)
         }
-        LaunchedEffect(Unit) { if (askedPerm) loadFromGps() }
+        LaunchedEffect(Unit) {
+            if (askedPerm) {
+                if (prefs.getString("mode", "gps") == "city" && prefs.contains("lat")) {
+                    loadLatLon(prefs.getFloat("lat", 0f).toDouble(), prefs.getFloat("lon", 0f).toDouble(), prefs.getString("name", "") ?: "")
+                } else if (ContextCompat.checkSelfPermission(ctx, Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED) {
+                    loadFromGps()
+                } else {
+                    permLauncher.launch(arrayOf(Manifest.permission.ACCESS_COARSE_LOCATION, Manifest.permission.ACCESS_FINE_LOCATION))
+                }
+            }
+        }
         return
     }
 
@@ -334,7 +350,7 @@ class MainActivity : ComponentActivity() {
     val pager = rememberPagerState(pageCount = { 4 })
     Column(Modifier.fillMaxSize().background(Bg)) {
         Row(Modifier.fillMaxWidth().padding(16.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-            Text("GPS · ${w.place}", color = Color.White, fontSize = 15.sp, modifier = Modifier.clickable { loadFromGps() })
+            Text("GPS · ${w.place}", color = Color.White, fontSize = 15.sp, modifier = Modifier.clickable { saveGps(); loadFromGps() })
             Text("Search city", color = Gold, fontSize = 15.sp, modifier = Modifier.clickable { showSearch = true })
         }
         HorizontalPager(state = pager, modifier = Modifier.weight(1f)) { page ->
@@ -348,6 +364,7 @@ class MainActivity : ComponentActivity() {
         Row(Modifier.fillMaxWidth().padding(10.dp), horizontalArrangement = Arrangement.Center) {
             repeat(4) { i -> Text(if (i == pager.currentPage) "●" else "○", color = Gold, modifier = Modifier.padding(horizontal = 4.dp)) }
         }
+        Text("Live data · OpenWeatherMap", color = Grey, fontSize = 11.sp, modifier = Modifier.align(Alignment.CenterHorizontally).padding(bottom = 8.dp))
     }
 }
 

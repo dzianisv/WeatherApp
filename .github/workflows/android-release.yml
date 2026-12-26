@@ -12,16 +12,31 @@ jobs:
         with: { gradle-version: '8.9' }
       - name: Install SDK 35
         run: yes | $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager "platforms;android-35" "build-tools;35.0.0" || sdkmanager "platforms;android-35" "build-tools;35.0.0"
-      - name: Assemble release (debug-signed prototype)
-        env: { OPENWEATHER_API_KEY: "${{ secrets.OPENWEATHER_API_KEY }}" }
-        run: gradle :app:assembleRelease --stacktrace
+      - name: Restore upload keystore
+        env: { KEYSTORE_B64: "${{ secrets.UPLOAD_KEYSTORE_B64 }}" }
+        run: |
+          if [ -n "$KEYSTORE_B64" ]; then echo "$KEYSTORE_B64" | base64 -d > $RUNNER_TEMP/upload.jks; echo "keystore restored"; else echo "no upload keystore secret — debug-signed build"; fi
+      - name: Assemble release + bundle (Play)
+        env:
+          OPENWEATHER_API_KEY: "${{ secrets.OPENWEATHER_API_KEY }}"
+          UPLOAD_KEYSTORE_FILE: "${{ runner.temp }}/upload.jks"
+          UPLOAD_KEYSTORE_PASSWORD: "${{ secrets.UPLOAD_KEYSTORE_PASSWORD }}"
+          UPLOAD_KEY_ALIAS: "weatherapp-upload"
+          UPLOAD_KEY_PASSWORD: "${{ secrets.UPLOAD_KEYSTORE_PASSWORD }}"
+        run: |
+          if [ ! -f "$UPLOAD_KEYSTORE_FILE" ]; then unset UPLOAD_KEYSTORE_FILE; fi
+          gradle :app:assembleRelease :app:bundleRelease --stacktrace
       - name: APK audit
         run: |
           AAPT=$ANDROID_HOME/build-tools/35.0.0/aapt2
           APK=$(ls app/build/outputs/apk/release/*.apk)
           $AAPT dump badging "$APK" | head -3
           cp "$APK" weatherapp-${{ github.ref_name }}.apk
+          AAB=$(ls app/build/outputs/bundle/release/*.aab)
+          cp "$AAB" weatherapp-${{ github.ref_name }}.aab
       - uses: softprops/action-gh-release@v2
         with:
-          files: weatherapp-${{ github.ref_name }}.apk
-          body: "Prototype build. Debug-signed (CI keystore) — a future properly-signed build needs a reinstall. OpenWeather key is compiled in from the CI secret, per owner decision."
+          files: |
+            weatherapp-${{ github.ref_name }}.apk
+            weatherapp-${{ github.ref_name }}.aab
+          body: "Signed with the upload key (Google Play App Signing). The .aab is the Play Store upload; the .apk is for direct install. NOTE: switching from the debug-signed builds (≤v0.4.1) to this signature needs one uninstall + reinstall."

@@ -21,6 +21,9 @@ No account. No ads. Your location is used only to show your local weather and
 is never stored or shared.
 
 Download WeatherApp and see your weather move.
+- **Icon:** icon-512.png (512×512) — moon + cloud, snow falling onto the gold
+  disc: the app's hero visual as the brand mark (ASO: recognizable at
+  thumbnail size, no text). Adaptive icon in the APK (foreground + #151517 bg).
 - **Feature graphic:** feature-graphic.png (1024×500)
 - **Phone screenshots (1080×1920, order = conversion order per ASO skill):**
   1. shot-1-overview.png — "Weather, beautifully alive" (hero/value)

@@ -18,18 +18,33 @@ android {
         applicationId = "app.weatherapp"
         minSdk = 26
         targetSdk = 35
-        versionCode = 9
-        versionName = "0.4.1"
+        versionCode = 10
+        versionName = "0.5.0"
         buildConfigField("String", "OPENWEATHER_API_KEY", "\"$owKey\"")
     }
     buildFeatures { compose = true; buildConfig = true }
+    signingConfigs {
+        create("upload") {
+            // Upload key for Google Play App Signing. CI supplies the keystore
+            // file + passwords via env; locally they come from signing.properties
+            // (gitignored). When absent, release falls back to debug signing so
+            // sideload builds stay installable.
+            val ksFile = System.getenv("UPLOAD_KEYSTORE_FILE")
+                ?: rootProject.file("signing.properties").takeIf { it.exists() }?.let { f ->
+                    f.readLines().firstOrNull { it.startsWith("storeFile=") }?.substringAfter("=")?.trim() }
+            if (ksFile != null) {
+                storeFile = file(ksFile)
+                storePassword = System.getenv("UPLOAD_KEYSTORE_PASSWORD") ?: ""
+                keyAlias = System.getenv("UPLOAD_KEY_ALIAS") ?: "weatherapp-upload"
+                keyPassword = System.getenv("UPLOAD_KEY_PASSWORD") ?: storePassword
+            }
+        }
+    }
     buildTypes {
         release {
             isMinifyEnabled = false
-            // Prototype: debug-sign the release APK so it is installable.
-            // (v0.1.0 shipped unsigned and Android refused to install it.)
-            // A real keystore build will need a reinstall, not an update.
-            signingConfig = signingConfigs.getByName("debug")
+            signingConfig = if (System.getenv("UPLOAD_KEYSTORE_FILE") != null) signingConfigs.getByName("upload")
+                            else signingConfigs.getByName("debug")
         }
     }
     compileOptions { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }

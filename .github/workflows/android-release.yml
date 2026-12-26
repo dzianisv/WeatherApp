@@ -34,6 +34,13 @@ jobs:
           cp "$APK" weatherapp-${{ github.ref_name }}.apk
           AAB=$(ls app/build/outputs/bundle/release/*.aab)
           cp "$AAB" weatherapp-${{ github.ref_name }}.aab
+      - name: Publish to Google Play (internal track, automatic)
+        env:
+          PLAY_SERVICE_ACCOUNT_JSON: "${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}"
+        run: |
+          if [ -z "$PLAY_SERVICE_ACCOUNT_JSON" ]; then echo "Play SA secret not set — skipping publish"; exit 0; fi
+          pip install -q google-api-python-client google-auth
+          python3 scripts/publish_play.py weatherapp-${{ github.ref_name }}.aab
       - uses: softprops/action-gh-release@v2
         with:
           files: |

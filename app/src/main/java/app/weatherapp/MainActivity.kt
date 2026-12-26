@@ -15,7 +15,9 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -33,6 +35,8 @@ import com.google.android.gms.location.LocationServices
 import com.google.android.gms.location.Priority
 import com.google.android.gms.tasks.CancellationTokenSource
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
@@ -74,6 +78,21 @@ fun dewPoint(temp: Double, rh: Int, imperial: Boolean): Int { // Magnus, compute
     val dpC = (b * alpha) / (a - alpha)
     return if (imperial) (dpC * 9 / 5 + 32).roundToInt() else dpC.roundToInt()
 }
+
+data class Resort(val name: String, val lat: Double, val lon: Double, val baseFt: Int)
+val RESORTS = listOf(
+    Resort("Northstar", 39.2746, -120.1211, 6330),
+    Resort("Palisades Tahoe", 39.1967, -120.2358, 6200),
+    Resort("Sugar Bowl", 39.3044, -120.3358, 6883),
+    Resort("Boreal", 39.3319, -120.3508, 7200),
+    Resort("Heavenly", 38.9353, -119.9400, 6540),
+    Resort("Kirkwood", 38.6838, -120.0654, 7800),
+    Resort("Sierra-at-Tahoe", 38.8004, -120.0808, 6640),
+    Resort("Diamond Peak", 39.2536, -119.9233, 6700),
+)
+// Pro tier: Ski Pack is the hero paid feature. Billing (Google Play) plugs in
+// at Play launch; until then the pack is open (beta). One flag flips the gate.
+object Pro { const val BILLING_ENABLED = false }
 
 object Api {
     private val key get() = BuildConfig.OPENWEATHER_API_KEY
@@ -334,6 +353,7 @@ class MainActivity : ComponentActivity() {
     }
     fun onUnitsChange(u: String) {
         units = u
+        skiData = null
         prefs.edit().putString("units", u).apply()
         val t = lastTarget
         if (t != null) loadLatLon(t.first, t.second, t.third)
@@ -400,7 +420,8 @@ class MainActivity : ComponentActivity() {
 
     var week by remember { mutableStateOf(true) }
     var dayIdx by remember { mutableStateOf(0) }
-    val pager = rememberPagerState(pageCount = { 4 })
+    var skiData by remember { mutableStateOf<List<Pair<Resort, Wx>>?>(null) }
+    val pager = rememberPagerState(pageCount = { 5 })
     Column(Modifier.fillMaxSize().background(Bg)) {
         Row(Modifier.fillMaxWidth().padding(16.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
             Text("GPS · ${w.place}", color = Color.White, fontSize = 15.sp, modifier = Modifier.clickable { saveGps(); loadFromGps() })
@@ -412,13 +433,22 @@ class MainActivity : ComponentActivity() {
                 0 -> OverviewPage(w)
                 1 -> TempPage(w, week, dayIdx, { week = it }, { dayIdx = it })
                 2 -> PrecipPage(w, week, dayIdx, { week = it }, { dayIdx = it })
-                else -> AirPage(w, week, dayIdx, { week = it }, { dayIdx = it })
+                3 -> AirPage(w, week, dayIdx, { week = it }, { dayIdx = it })
+                else -> SkiPage(skiData, units) { r -> saveCity(r.lat, r.lon, r.name); loadLatLon(r.lat, r.lon, r.name) }
             }
         }
         Row(Modifier.fillMaxWidth().padding(10.dp), horizontalArrangement = Arrangement.Center) {
-            repeat(4) { i -> Text(if (i == pager.currentPage) "●" else "○", color = Gold, modifier = Modifier.padding(horizontal = 4.dp)) }
+            repeat(5) { i -> Text(if (i == pager.currentPage) "●" else "○", color = Gold, modifier = Modifier.padding(horizontal = 4.dp)) }
         }
         Text("Live data · OpenWeatherMap", color = Grey, fontSize = 11.sp, modifier = Modifier.align(Alignment.CenterHorizontally).padding(bottom = 8.dp))
+        LaunchedEffect(pager.currentPage) {
+            if (pager.currentPage == 4 && skiData == null) {
+                val u = units
+                skiData = try {
+                    RESORTS.map { r -> async { r to Api.load(r.lat, r.lon, r.name, u) } }.awaitAll()
+                } catch (e: Exception) { emptyList() }
+            }
+        }
     }
 }
 
@@ -494,6 +524,38 @@ class MainActivity : ComponentActivity() {
         Spacer(Modifier.height(12.dp))
         WeekGraph(w.days.map { it.high.toDouble() }, w.wU(), filled = false)
         ScrubberToggle(week, onWeek, dayIdx, onDay, w.days.size)
+    }
+}
+
+@Composable fun SkiPage(data: List<Pair<Resort, Wx>>?, units: String, onOpen: (Resort) -> Unit) {
+    Column(Modifier.fillMaxSize().background(Bg).padding(20.dp)) {
+        Text("Ski Pack", color = Gold, fontSize = 24.sp, fontWeight = FontWeight.Bold)
+        Text("Tahoe resorts · new snow is a 10:1 estimate from live precipitation", color = Grey, fontSize = 12.sp)
+        Spacer(Modifier.height(14.dp))
+        if (data == null) {
+            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator(color = Gold) }
+        } else {
+            Column(Modifier.verticalScroll(rememberScrollState())) {
+                for ((r, w) in data) {
+                    Column(Modifier.fillMaxWidth().clickable { onOpen(r) }.padding(vertical = 10.dp)) {
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                            Text(r.name, color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                            Text("${w.temp}${if (w.units == "imperial") "°F" else "°C"}", color = Gold, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                        }
+                        val snowTxt = when {
+                            w.precipInPerDay <= 0.0 -> "no new snow today"
+                            w.isSnow -> "≈ new snow " + (if (w.units == "imperial") String.format("%.1f IN", w.precipInPerDay * 10) else String.format("%.0f CM", w.precipInPerDay * 10))
+                            else -> "rain today — " + (if (w.units == "imperial") String.format("%.2f IN", w.precipInPerDay) else String.format("%.1f MM", w.precipInPerDay))
+                        }
+                        Text("base ${r.baseFt} FT · ${w.desc.lowercase()} · $snowTxt · wind ${w.windMph} ${if (w.units == "imperial") "MPH" else "KM/H"}",
+                            color = Grey, fontSize = 13.sp)
+                    }
+                    Divider(color = Color(0xFF333333))
+                }
+                Spacer(Modifier.height(10.dp))
+                Text("Tap a resort to open it as your place. Live data · OpenWeatherMap", color = Grey, fontSize = 11.sp)
+            }
+        }
     }
 }
 

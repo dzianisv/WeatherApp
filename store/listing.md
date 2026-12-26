@@ -49,7 +49,12 @@ Download WeatherApp and see your weather move.
   forecast,storm,radar,widget,precipitation,ski,hourly,daily,alerts,climate — 74 bytes)
 - **Promotional text (≤170):** New: the precipitation disc — rain and snow fall at the real rate for your exact place. Live OpenWeatherMap data, no account, no ads.
 
-## Paid feature (proposal, Den to pick)
-See chat 2026-12-25: options = Pro unlock (widgets + severe alerts + hourly
-disc), Ski Pack (snow depth / new-snow for resorts), or one-time "Supporter"
-unlock. Nothing paywalled in v0.2.0.
+## Paid feature (DECISION — Muse as product owner, Den delegated 2026-12-25 22:58 PT)
+**WeatherApp Pro, $2.99/mo subscription. Hero feature: Ski Pack** (Tahoe
+resort snow board: live temp, new-snow estimate, rain/snow call, wind, base
+elevation; tap a resort to open it). Supporting Pro features queued: home
+widget, hourly precipitation disc, severe-weather alerts.
+Rationale: generic weather is commoditized; skiers pay for "will it snow and
+how much" — and the precip-type engine is already the app's differentiator.
+Billing (Google Play) plugs in at Play launch behind `Pro.BILLING_ENABLED`;
+Ski Pack ships open in v0.4.0 as the beta of the paid tier.

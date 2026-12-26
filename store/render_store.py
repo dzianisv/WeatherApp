@@ -28,9 +28,17 @@ def graph(d, x, y, w, filled=True):
     for i, l in enumerate(labels): d.text((x + i*(w//6), y), l, font=F(28), fill=GDIM, anchor="ma")
     pts = [(0,90),(120,40),(240,110),(360,105),(480,80),(600,95),(720,15),(840,35)]
     base = y + 190
-    poly = [(x+px, base-py) for px, py in pts] + [(x+w, base), (x, base)]
-    if filled: d.polygon(poly, fill=BLUE)
-    else: d.line([(x+px, base-py) for px, py in pts], fill=GOLD, width=5)
+    # Catmull-Rom sampling -> smooth curve, no sharp corners
+    sm = []
+    P = [pts[0]] + pts + [pts[-1]]
+    for i in range(len(P) - 3):
+        p0, p1, p2, p3 = P[i], P[i+1], P[i+2], P[i+3]
+        for t_i in range(21):
+            t = t_i / 20.0
+            sm.append((x + 0.5*((2*p1[0]) + (-p0[0]+p2[0])*t + (2*p0[0]-5*p1[0]+4*p2[0]-p3[0])*t*t + (-p0[0]+3*p1[0]-3*p2[0]+p3[0])*t*t*t),
+                       base - 0.5*((2*p1[1]) + (-p0[1]+p2[1])*t + (2*p0[1]-5*p1[1]+4*p2[1]-p3[1])*t*t + (-p0[1]+3*p1[1]-3*p2[1]+p3[1])*t*t*t)))
+    if filled: d.polygon(sm + [(x+w, base), (x, base)], fill=BLUE)
+    else: d.line(sm, fill=GOLD, width=5)
     d.line([x, base+55, x+w, base+55], fill="#4a3f22", width=10)
     d.ellipse([x+4, base+38, x+48, base+82], fill=GOLD)
     d.text((x+w/2, base+95), "DAY   (x) WEEK", font=F(34, True), fill=GOLD, anchor="ma")

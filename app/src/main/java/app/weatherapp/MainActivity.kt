@@ -53,22 +53,26 @@ data class Wx(val place: String, val temp: Int, val feels: Int, val high: Int, v
               val humidity: Int, val dewPoint: Int, val pressure: Int, val visibilityMi: Double,
               val windMph: Int, val gustMph: Int, val windDir: String, val cond: String,
               val desc: String, val popPct: Int, val precipInPerDay: Double, val isSnow: Boolean,
-              val aqi: String, val days: List<DayF>, val hourlyTemps: List<Int>)
+              val aqi: String, val days: List<DayF>, val hourlyTemps: List<Int>, val units: String = "imperial")
 
 fun getJson(url: String): JSONObject {
     val c = URL(url).openConnection() as HttpURLConnection
     c.connectTimeout = 10000; c.readTimeout = 10000
     return JSONObject(c.inputStream.bufferedReader().readText())
 }
+fun Wx.imp() = units == "imperial"
+fun Wx.tU() = if (imp()) "°F" else "°C"
+fun Wx.wU() = if (imp()) "MPH" else "KM/H"
 fun dirName(deg: Double): String {
     val dirs = listOf("N","NE","E","SE","S","SW","W","NW")
     return dirs[((deg / 45).roundToInt() % 8 + 8) % 8]
 }
-fun dewPointF(tempF: Double, rh: Int): Int { // Magnus, computed on-device (not in OpenWeather 2.5)
-    val tc = (tempF - 32) * 5 / 9; val a = 17.27; val b = 237.7
+fun dewPoint(temp: Double, rh: Int, imperial: Boolean): Int { // Magnus, computed on-device (not in OpenWeather 2.5)
+    val tc = if (imperial) (temp - 32) * 5 / 9 else temp
+    val a = 17.27; val b = 237.7
     val alpha = (a * tc) / (b + tc) + ln(rh / 100.0)
     val dpC = (b * alpha) / (a - alpha)
-    return (dpC * 9 / 5 + 32).roundToInt()
+    return if (imperial) (dpC * 9 / 5 + 32).roundToInt() else dpC.roundToInt()
 }
 
 object Api {
@@ -76,9 +80,10 @@ object Api {
     val hasKey get() = key.isNotBlank()
     private const val B = "https://api.openweathermap.org"
 
-    suspend fun load(lat: Double, lon: Double, fallbackName: String): Wx = withContext(Dispatchers.IO) {
-        val cur = getJson("$B/data/2.5/weather?lat=$lat&lon=$lon&units=imperial&appid=$key")
-        val fc = getJson("$B/data/2.5/forecast?lat=$lat&lon=$lon&units=imperial&appid=$key")
+    suspend fun load(lat: Double, lon: Double, fallbackName: String, units: String = "imperial"): Wx = withContext(Dispatchers.IO) {
+        val imp = units == "imperial"
+        val cur = getJson("$B/data/2.5/weather?lat=$lat&lon=$lon&units=$units&appid=$key")
+        val fc = getJson("$B/data/2.5/forecast?lat=$lat&lon=$lon&units=$units&appid=$key")
         var aqi = "--"
         try {
             val aq = getJson("$B/data/2.5/air_pollution?lat=$lat&lon=$lon&appid=$key")
@@ -114,7 +119,7 @@ object Api {
             cal.set(parts[0], parts[1] - 1, parts[2])
             DayF(if (idx == 0) "TODAY" else dayNames[cal.get(java.util.Calendar.DAY_OF_WEEK) - 1],
                 hi.roundToInt(), lo.roundToInt(), c, (pop * 100).roundToInt(),
-                (rainMm + snowMm) / 25.4, snowMm > rainMm)
+                if (imp) (rainMm + snowMm) / 25.4 else rainMm + snowMm, snowMm > rainMm)
         }
         val today = days.firstOrNull()
         val hourly = (0 until min(8, list.length())).map { list.getJSONObject(it).getJSONObject("main").getDouble("temp").roundToInt() }
@@ -122,15 +127,15 @@ object Api {
             place = cur.optString("name", fallbackName).ifBlank { fallbackName },
             temp = temp.roundToInt(), feels = m.getDouble("feels_like").roundToInt(),
             high = m.getDouble("temp_max").roundToInt(), low = m.getDouble("temp_min").roundToInt(),
-            humidity = m.getInt("humidity"), dewPoint = dewPointF(temp, m.getInt("humidity")),
+            humidity = m.getInt("humidity"), dewPoint = dewPoint(temp, m.getInt("humidity"), imp),
             pressure = m.getInt("pressure"),
-            visibilityMi = cur.optDouble("visibility", -1.0).let { if (it < 0) -1.0 else it / 1609.34 },
-            windMph = cur.getJSONObject("wind").getDouble("speed").roundToInt(),
-            gustMph = cur.getJSONObject("wind").optDouble("gust", Double.NaN).let { if (it.isNaN()) 0 else it.roundToInt() },
+            visibilityMi = cur.optDouble("visibility", -1.0).let { if (it < 0) -1.0 else if (imp) it / 1609.34 else it / 1000.0 },
+            windMph = cur.getJSONObject("wind").getDouble("speed").let { if (imp) it.roundToInt() else (it * 3.6).roundToInt() },
+            gustMph = cur.getJSONObject("wind").optDouble("gust", Double.NaN).let { if (it.isNaN()) 0 else if (imp) it.roundToInt() else (it * 3.6).roundToInt() },
             windDir = dirName(cur.getJSONObject("wind").optDouble("deg", 0.0)),
             cond = cond, desc = w0.getString("description").replaceFirstChar { it.uppercase() },
             popPct = today?.popPct ?: 0, precipInPerDay = today?.precipInPerDay ?: 0.0,
-            isSnow = today?.isSnow ?: isSnowNow, aqi = aqi, days = days, hourlyTemps = hourly)
+            isSnow = today?.isSnow ?: isSnowNow, aqi = aqi, days = days, hourlyTemps = hourly, units = units)
     }
 
     data class City(val name: String, val sub: String, val lat: Double, val lon: Double)
@@ -174,12 +179,25 @@ object Api {
                 val pts = values.mapIndexed { i, v ->
                     Offset(size.width * i / (values.size - 1), size.height - (v / maxV).toFloat() * (size.height - 12) - 6)
                 }
+                // Smooth curve through the points (Catmull-Rom -> cubic Bezier):
+                // no straight segments or sharp corners, as in the reference app.
+                fun smoothPath(): Path {
+                    val path = Path()
+                    path.moveTo(pts[0].x, pts[0].y)
+                    for (i in 0 until pts.size - 1) {
+                        val p0 = pts[max(0, i - 1)]; val p1 = pts[i]; val p2 = pts[i + 1]; val p3 = pts[min(pts.size - 1, i + 2)]
+                        path.cubicTo(
+                            p1.x + (p2.x - p0.x) / 6f, p1.y + (p2.y - p0.y) / 6f,
+                            p2.x - (p3.x - p1.x) / 6f, p2.y - (p3.y - p1.y) / 6f,
+                            p2.x, p2.y)
+                    }
+                    return path
+                }
                 if (filled) {
-                    val p = Path().apply { moveTo(pts[0].x, size.height); pts.forEach { lineTo(it.x, it.y) }; lineTo(pts.last().x, size.height); close() }
+                    val p = smoothPath().apply { lineTo(pts.last().x, size.height); lineTo(pts[0].x, size.height); close() }
                     drawPath(p, Blue)
                 } else {
-                    val p = Path().apply { moveTo(pts[0].x, pts[0].y); pts.drop(1).forEach { lineTo(it.x, it.y) } }
-                    drawPath(p, Gold, style = Stroke(3f))
+                    drawPath(smoothPath(), Gold, style = Stroke(3f))
                 }
             }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
@@ -248,6 +266,21 @@ object Api {
     }
 }
 
+@Composable fun UnitsToggle(units: String, onChange: (String) -> Unit) {
+    Row(Modifier.fillMaxWidth().padding(bottom = 4.dp), horizontalArrangement = Arrangement.Center) {
+        Row(Modifier.background(Color(0xFF26262B), RoundedCornerShape(50)).padding(4.dp)) {
+            for ((u, label) in listOf("imperial" to "°F  Imperial", "metric" to "°C  Metric")) {
+                val sel = units == u
+                Box(Modifier.background(if (sel) Gold else Color.Transparent, RoundedCornerShape(50))
+                    .clickable { if (!sel) onChange(u) }.padding(horizontal = 18.dp, vertical = 7.dp)) {
+                    Text(label, color = if (sel) Color.Black else Grey, fontSize = 13.sp,
+                        fontWeight = if (sel) FontWeight.Bold else FontWeight.Normal)
+                }
+            }
+        }
+    }
+}
+
 @Composable fun MetricScaffold(onSearch: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
     Column(Modifier.fillMaxSize().background(Bg).padding(20.dp)) { content() }
 }
@@ -273,11 +306,24 @@ class MainActivity : ComponentActivity() {
             .putFloat("lat", lat.toFloat()).putFloat("lon", lon.toFloat()).putString("name", name).apply()
     }
 
+    var units by remember { mutableStateOf(prefs.getString("units", "imperial") ?: "imperial") }
+    var lastTarget by remember { mutableStateOf<Triple<Double, Double, String>?>(null) }
     fun loadLatLon(lat: Double, lon: Double, name: String) {
+        lastTarget = Triple(lat, lon, name)
+        val u = units
         scope.launch {
             error = null
-            try { wx = Api.load(lat, lon, name) } catch (e: Exception) { error = "Couldn't load weather: ${e.message}" }
+            try { wx = Api.load(lat, lon, name, u) } catch (e: Exception) { error = "Couldn't load weather: ${e.message}" }
         }
+    }
+    fun onUnitsChange(u: String) {
+        units = u
+        prefs.edit().putString("units", u).apply()
+        val t = lastTarget
+        if (t != null) loadLatLon(t.first, t.second, t.third)
+        else if (prefs.getString("mode", "gps") == "city" && prefs.contains("lat")) {
+            loadLatLon(prefs.getFloat("lat", 0f).toDouble(), prefs.getFloat("lon", 0f).toDouble(), prefs.getString("name", "") ?: "")
+        } else loadFromGps()
     }
     fun loadFromGps() {
         try {
@@ -353,6 +399,7 @@ class MainActivity : ComponentActivity() {
             Text("GPS · ${w.place}", color = Color.White, fontSize = 15.sp, modifier = Modifier.clickable { saveGps(); loadFromGps() })
             Text("Search city", color = Gold, fontSize = 15.sp, modifier = Modifier.clickable { showSearch = true })
         }
+        UnitsToggle(units, onUnitsChange)
         HorizontalPager(state = pager, modifier = Modifier.weight(1f)) { page ->
             when (page) {
                 0 -> OverviewPage(w)
@@ -395,15 +442,15 @@ class MainActivity : ComponentActivity() {
             modifier = Modifier.align(Alignment.CenterHorizontally))
         Text("Temperature", color = Gold, fontSize = 24.sp, fontWeight = FontWeight.Bold)
         Spacer(Modifier.height(8.dp))
-        PanelRow("TEMPERATURE", "${w.temp}°F", highlight = true)
-        PanelRow("HIGH", "${if (week && d != null) d.high else w.high}°F")
-        PanelRow("LOW", "${if (week && d != null) d.low else w.low}°F")
-        PanelRow("FEELS LIKE", "${w.feels}°F")
+        PanelRow("TEMPERATURE", "${w.temp}${w.tU()}", highlight = true)
+        PanelRow("HIGH", "${if (week && d != null) d.high else w.high}${w.tU()}")
+        PanelRow("LOW", "${if (week && d != null) d.low else w.low}${w.tU()}")
+        PanelRow("FEELS LIKE", "${w.feels}${w.tU()}")
         PanelRow("HUMIDITY", "${w.humidity}%")
-        PanelRow("DEW POINT", "${w.dewPoint}°F")
+        PanelRow("DEW POINT", "${w.dewPoint}${w.tU()}")
         Spacer(Modifier.height(12.dp))
-        if (week) WeekGraph(w.days.map { it.high.toDouble() }, "°F", filled = false)
-        else WeekGraph(w.hourlyTemps.map { it.toDouble() }, "°F", filled = false)
+        if (week) WeekGraph(w.days.map { it.high.toDouble() }, w.tU(), filled = false)
+        else WeekGraph(w.hourlyTemps.map { it.toDouble() }, w.tU(), filled = false)
         ScrubberToggle(week, onWeek, dayIdx, onDay, w.days.size)
     }
 }
@@ -416,11 +463,11 @@ class MainActivity : ComponentActivity() {
         PrecipDisc(isSnow = snow, rateInPerDay = rate)
         Text("Precipitation", color = Gold, fontSize = 24.sp, fontWeight = FontWeight.Bold)
         Spacer(Modifier.height(8.dp))
-        PanelRow("RATE", String.format("%.2f IN/DAY", rate), highlight = true)
+        PanelRow("RATE", if (w.imp()) String.format("%.2f IN/DAY", rate) else String.format("%.1f MM/DAY", rate), highlight = true)
         PanelRow("CHANCE", "${if (week && d != null) d.popPct else w.popPct}%")
         PanelRow("TYPE", if (snow) "SNOW" else if (rate > 0) "RAIN" else "NONE")
         Spacer(Modifier.height(12.dp))
-        WeekGraph(w.days.map { it.precipInPerDay }, "IN", filled = true)
+        WeekGraph(w.days.map { it.precipInPerDay }, if (w.imp()) "IN" else "MM", filled = true)
         ScrubberToggle(week, onWeek, dayIdx, onDay, w.days.size)
     }
 }
@@ -430,15 +477,15 @@ class MainActivity : ComponentActivity() {
         WindVane(w.windMph, when (w.windDir) { "N" -> 270f; "NE" -> 315f; "E" -> 0f; "SE" -> 45f; "S" -> 90f; "SW" -> 135f; "W" -> 180f; else -> 225f })
         Text("Air", color = Gold, fontSize = 24.sp, fontWeight = FontWeight.Bold)
         Spacer(Modifier.height(8.dp))
-        PanelRow("WIND SPEED", "${w.windMph} MPH", highlight = true)
-        PanelRow("WIND GUST", if (w.gustMph > 0) "${w.gustMph} MPH" else "--")
+        PanelRow("WIND SPEED", "${w.windMph} ${w.wU()}", highlight = true)
+        PanelRow("WIND GUST", if (w.gustMph > 0) "${w.gustMph} ${w.wU()}" else "--")
         PanelRow("WIND DIRECTION", w.windDir)
-        PanelRow("VISIBILITY", if (w.visibilityMi >= 0) String.format("%.1f MI", w.visibilityMi) else "--")
+        PanelRow("VISIBILITY", if (w.visibilityMi >= 0) String.format("%.1f %s", w.visibilityMi, if (w.imp()) "MI" else "KM") else "--")
         PanelRow("PRESSURE", "${w.pressure} HPA")
         PanelRow("AQI", w.aqi)
         PanelRow("POLLEN", "--")
         Spacer(Modifier.height(12.dp))
-        WeekGraph(w.days.map { it.high.toDouble() }, "MPH", filled = false)
+        WeekGraph(w.days.map { it.high.toDouble() }, w.wU(), filled = false)
         ScrubberToggle(week, onWeek, dayIdx, onDay, w.days.size)
     }
 }

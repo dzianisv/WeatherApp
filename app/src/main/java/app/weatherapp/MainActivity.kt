@@ -52,12 +52,13 @@ val Blue = Color(0xFF5AA9E6)
 val Grey = Color(0xFFAAAAAA)
 
 data class DayF(val label: String, val high: Int, val low: Int, val cond: String,
-                val popPct: Int, val precipInPerDay: Double, val isSnow: Boolean)
+                val popPct: Int, val precipInPerDay: Double, val isSnow: Boolean, val windMax: Int)
+data class HourSlot(val hour: Int, val temp: Int, val precip: Double, val isSnow: Boolean, val popPct: Int)
 data class Wx(val place: String, val temp: Int, val feels: Int, val high: Int, val low: Int,
               val humidity: Int, val dewPoint: Int, val pressure: Int, val visibilityMi: Double,
               val windMph: Int, val gustMph: Int, val windDir: String, val cond: String,
               val desc: String, val popPct: Int, val precipInPerDay: Double, val isSnow: Boolean,
-              val aqi: String, val days: List<DayF>, val hourlyTemps: List<Int>, val units: String = "imperial")
+              val aqi: String, val days: List<DayF>, val hourlyTemps: List<Int>, val hours: List<HourSlot>, val units: String = "imperial")
 
 fun getJson(url: String): JSONObject {
     val c = URL(url).openConnection() as HttpURLConnection
@@ -123,18 +124,19 @@ object Api {
         }
         val dayNames = listOf("SUN","MON","TUE","WED","THU","FRI","SAT")
         val days = byDay.entries.take(7).mapIndexed { idx, (date, items) ->
-            var hi = Double.MIN_VALUE; var lo = Double.MAX_VALUE; var pop = 0.0
+            var hi = Double.MIN_VALUE; var lo = Double.MAX_VALUE; var pop = 0.0; var wMax = 0.0
             var rainMm = 0.0; var snowMm = 0.0; var snowW = 0.0; var rainW = 0.0; var c = "Clear"
             for (it in items) {
                 val mm = it.getJSONObject("main")
                 hi = max(hi, mm.getDouble("temp_max")); lo = min(lo, mm.getDouble("temp_min"))
                 pop = max(pop, it.optDouble("pop", 0.0))
+                wMax = max(wMax, it.getJSONObject("wind").getDouble("speed"))
                 rainMm += it.optJSONObject("rain")?.optDouble("3h", 0.0) ?: 0.0
                 snowMm += it.optJSONObject("snow")?.optDouble("3h", 0.0) ?: 0.0
                 // Type by TEMPERATURE-WEIGHTED volume, not raw volume: snow falls
                 // at/below freezing, rain above it. Raw-volume majority mislabels
                 // Tahoe days (warm wet evening outweighs a snowy cold day).
-                val entryTempC = (mm.getDouble("temp") - 32) * 5 / 9
+                val entryTempC = if (imp) (mm.getDouble("temp") - 32) * 5 / 9 else mm.getDouble("temp")
                 val vol = (it.optJSONObject("rain")?.optDouble("3h", 0.0) ?: 0.0) +
                           (it.optJSONObject("snow")?.optDouble("3h", 0.0) ?: 0.0)
                 if (vol > 0) { if (entryTempC <= 1.0) snowW += vol else rainW += vol }
@@ -145,10 +147,20 @@ object Api {
             cal.set(parts[0], parts[1] - 1, parts[2])
             DayF(if (idx == 0) "TODAY" else dayNames[cal.get(java.util.Calendar.DAY_OF_WEEK) - 1],
                 hi.roundToInt(), lo.roundToInt(), c, (pop * 100).roundToInt(),
-                if (imp) (rainMm + snowMm) / 25.4 else rainMm + snowMm, snowW >= rainW)
+                if (imp) (rainMm + snowMm) / 25.4 else rainMm + snowMm, snowW >= rainW,
+                if (imp) wMax.roundToInt() else (wMax * 3.6).roundToInt())
         }
         val today = days.firstOrNull()
         val hourly = (0 until min(8, list.length())).map { list.getJSONObject(it).getJSONObject("main").getDouble("temp").roundToInt() }
+        val hourSlots = (0 until min(8, list.length())).map { i ->
+            val it = list.getJSONObject(i)
+            val r = it.optJSONObject("rain")?.optDouble("3h", 0.0) ?: 0.0
+            val sn = it.optJSONObject("snow")?.optDouble("3h", 0.0) ?: 0.0
+            val pv = if (imp) (r + sn) / 25.4 else r + sn
+            HourSlot(it.getString("dt_txt").substring(11, 13).toInt(),
+                it.getJSONObject("main").getDouble("temp").roundToInt(), pv,
+                (r + sn) > 0.0 && sn >= r, (it.optDouble("pop", 0.0) * 100).roundToInt())
+        }
         Wx(
             place = cur.optString("name", fallbackName).ifBlank { fallbackName },
             temp = temp.roundToInt(), feels = m.getDouble("feels_like").roundToInt(),
@@ -161,7 +173,7 @@ object Api {
             windDir = dirName(cur.getJSONObject("wind").optDouble("deg", 0.0)),
             cond = cond, desc = w0.getString("description").replaceFirstChar { it.uppercase() },
             popPct = today?.popPct ?: 0, precipInPerDay = today?.precipInPerDay ?: 0.0,
-            isSnow = today?.isSnow ?: isSnowNow, aqi = aqi, days = days, hourlyTemps = hourly, units = units)
+            isSnow = today?.isSnow ?: isSnowNow, aqi = aqi, days = days, hourlyTemps = hourly, hours = hourSlots, units = units)
     }
 
     data class City(val name: String, val sub: String, val lat: Double, val lon: Double)
@@ -195,8 +207,7 @@ object Api {
     }
 }
 
-@Composable fun WeekGraph(values: List<Double>, axisMax: String, filled: Boolean) {
-    val labels = listOf("TODAY","SAT","SUN","MON","TUE","WED","THU")
+@Composable fun WeekGraph(values: List<Double>, axisMax: String, filled: Boolean, labels: List<String>) {
     Row(Modifier.fillMaxWidth()) {
         Column(Modifier.weight(1f)) {
             Canvas(Modifier.fillMaxWidth().height(90.dp)) {
@@ -234,11 +245,18 @@ object Api {
     }
 }
 
-@Composable fun ScrubberToggle(week: Boolean, onToggle: (Boolean) -> Unit, dayIdx: Int, onDay: (Int) -> Unit, dayCount: Int) {
+@Composable fun ScrubberToggle(week: Boolean, onToggle: (Boolean) -> Unit, dayIdx: Int, onDay: (Int) -> Unit, dayCount: Int,
+                               hourIdx: Int = 0, onHour: (Int) -> Unit = {}, hourCount: Int = 0, hourLabel: String = "") {
     if (week && dayCount > 1) {
         Slider(value = dayIdx.toFloat(), onValueChange = { onDay(it.roundToInt()) },
-            valueRange = 0f..(dayCount - 1).toFloat(), steps = dayCount - 2,
+            valueRange = 0f..(dayCount - 1).toFloat(), steps = max(0, dayCount - 2),
             colors = SliderDefaults.colors(thumbColor = Gold, activeTrackColor = Gold))
+    }
+    if (!week && hourCount > 1) {
+        Slider(value = hourIdx.toFloat(), onValueChange = { onHour(it.roundToInt()) },
+            valueRange = 0f..(hourCount - 1).toFloat(), steps = max(0, hourCount - 2),
+            colors = SliderDefaults.colors(thumbColor = Gold, activeTrackColor = Gold))
+        if (hourLabel.isNotEmpty()) Text(hourLabel, color = GoldDim, fontSize = 12.sp, modifier = Modifier.fillMaxWidth().wrapContentWidth(Alignment.CenterHorizontally))
     }
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center, modifier = Modifier.fillMaxWidth()) {
         Text("DAY", color = if (!week) Gold else Grey, fontSize = 13.sp)
@@ -248,7 +266,7 @@ object Api {
     }
 }
 
-@Composable fun PrecipDisc(isSnow: Boolean, rateInPerDay: Double, modifier: Modifier = Modifier) {
+@Composable fun PrecipDisc(isSnow: Boolean, rateInPerDay: Double, modifier: Modifier = Modifier, accum: Float = 0f) {
     var t by remember { mutableStateOf(0L) }
     LaunchedEffect(Unit) { while (true) { withFrameMillis { t = it } } }
     val density = when { rateInPerDay <= 0.0 -> 0; rateInPerDay < 0.1 -> 12; rateInPerDay < 1.0 -> 30; else -> 60 }
@@ -267,7 +285,8 @@ object Api {
         }
         // floating disc: cap + dark underside (no card box, as in the reference)
         val capColor = if (isSnow || rateInPerDay <= 0.0) Color.White else Blue
-        drawOval(capColor, topLeft = Offset(cx - size.width * 0.38f, discY - 16), size = androidx.compose.ui.geometry.Size(size.width * 0.76f, 32f))
+        val capH = if (isSnow) 32f + accum.coerceIn(0f, 1f) * 110f else 32f
+        drawOval(capColor, topLeft = Offset(cx - size.width * 0.38f, discY - capH / 2), size = androidx.compose.ui.geometry.Size(size.width * 0.76f, capH))
         val under = Path().apply {
             moveTo(cx - size.width * 0.38f, discY + 4); lineTo(cx + size.width * 0.38f, discY + 4)
             lineTo(cx + size.width * 0.16f, discY + 64); lineTo(cx, discY + 44); lineTo(cx - size.width * 0.12f, discY + 70); close()
@@ -277,12 +296,10 @@ object Api {
 }
 
 @Composable fun WindVane(windMph: Int, dirDeg: Float) {
-    var t by remember { mutableStateOf(0L) }
-    LaunchedEffect(Unit) { while (true) { withFrameMillis { t = it } } }
     Canvas(Modifier.fillMaxWidth().height(280.dp)) {
         val cx = size.width / 2; val cy = size.height / 2
         drawOval(Color.Black, topLeft = Offset(cx - 220, cy - 60), size = androidx.compose.ui.geometry.Size(440f, 120f), style = Stroke(5f))
-        val ang = Math.toRadians((dirDeg + (t / 1000.0) * windMph * 2 % 360).toDouble())
+        val ang = Math.toRadians(dirDeg.toDouble())
         val dx = cos(ang).toFloat(); val dy = sin(ang).toFloat() * 0.4f
         drawLine(Gold, Offset(cx - dx * 150, cy - dy * 150), Offset(cx + dx * 150, cy + dy * 150), strokeWidth = 16f)
         val tip = Offset(cx + dx * 190, cy + dy * 190)
@@ -308,7 +325,33 @@ object Api {
 }
 
 @Composable fun MetricScaffold(onSearch: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
-    Column(Modifier.fillMaxSize().background(Bg).padding(20.dp)) { content() }
+    Column(Modifier.fillMaxSize().background(Bg).statusBarsPadding().padding(20.dp)) { content() }
+}
+
+// Simple condition visual for the Overview (drawn, not an emoji glyph).
+@Composable fun CondVisual(cond: String) {
+    Canvas(Modifier.fillMaxWidth().height(170.dp)) {
+        val cx = size.width / 2; val cy = size.height / 2
+        when (cond) {
+            "Clear" -> { drawCircle(Gold, radius = 95f, center = Offset(cx, cy)) }
+            "Snow" -> {
+                drawCircle(Color(0xFFDFE9F5), radius = 80f, center = Offset(cx - 60, cy + 10))
+                drawCircle(Color(0xFFEEF4FB), radius = 100f, center = Offset(cx + 40, cy - 16))
+                drawCircle(Color(0xFFF4F8FD), radius = 76f, center = Offset(cx + 10, cy + 34))
+                for (i in 0 until 14) { val px = cx - 190 + (i * 137 % 380); drawCircle(Color(0xFFBFE3FF), radius = 7f, center = Offset(px.toFloat(), cy + 105)) }
+            }
+            "Rain", "Drizzle", "Thunderstorm" -> {
+                drawCircle(Color(0xFFB9C6D4), radius = 80f, center = Offset(cx - 60, cy - 6))
+                drawCircle(Color(0xFFCBD6E2), radius = 100f, center = Offset(cx + 40, cy - 30))
+                for (i in 0 until 7) { val px = cx - 150 + i * 50f; drawRoundRect(Color(0xFF6FC1FF), topLeft = Offset(px, cy + 62), size = androidx.compose.ui.geometry.Size(9f, 40f), cornerRadius = androidx.compose.ui.geometry.CornerRadius(4f)) }
+            }
+            else -> {
+                drawCircle(Color(0xFFDFE9F5), radius = 80f, center = Offset(cx - 60, cy + 10))
+                drawCircle(Color(0xFFEEF4FB), radius = 100f, center = Offset(cx + 40, cy - 16))
+                drawCircle(Color(0xFFF4F8FD), radius = 76f, center = Offset(cx + 10, cy + 34))
+            }
+        }
+    }
 }
 
 class MainActivity : ComponentActivity() {
@@ -335,8 +378,11 @@ class MainActivity : ComponentActivity() {
     var units by remember { mutableStateOf(prefs.getString("units", "imperial") ?: "imperial") }
     var lastTarget by remember { mutableStateOf<Triple<Double, Double, String>?>(null) }
     var skiData by remember { mutableStateOf<List<Pair<Resort, Wx>>?>(null) }
+    var isGps by remember { mutableStateOf(true) }
+    var hourIdx by remember { mutableStateOf(0) }
+    var skiNonce by remember { mutableStateOf(0) }
     fun loadLatLon(lat: Double, lon: Double, name: String) {
-        lastTarget = Triple(lat, lon, name)
+        lastTarget = Triple(lat, lon, name); hourIdx = 0
         val u = units
         scope.launch {
             error = null
@@ -344,6 +390,7 @@ class MainActivity : ComponentActivity() {
         }
     }
     fun loadFromGps() {
+        isGps = true
         try {
             val fused = LocationServices.getFusedLocationProviderClient(ctx)
             if (ContextCompat.checkSelfPermission(ctx, Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED) {
@@ -375,7 +422,7 @@ class MainActivity : ComponentActivity() {
         return
     }
     if (showSearch) {
-        SearchScreen(onPick = { c -> showSearch = false; saveCity(c.lat, c.lon, c.name); loadLatLon(c.lat, c.lon, c.name) },
+        SearchScreen(onPick = { c -> showSearch = false; isGps = false; saveCity(c.lat, c.lon, c.name); loadLatLon(c.lat, c.lon, c.name) },
             onGps = { showSearch = false; saveGps(); loadFromGps() }, onBack = { showSearch = false })
         return
     }
@@ -422,26 +469,26 @@ class MainActivity : ComponentActivity() {
     var week by remember { mutableStateOf(true) }
     var dayIdx by remember { mutableStateOf(0) }
     val pager = rememberPagerState(pageCount = { 5 })
-    Column(Modifier.fillMaxSize().background(Bg)) {
+    Column(Modifier.fillMaxSize().background(Bg).statusBarsPadding()) {
         Row(Modifier.fillMaxWidth().padding(16.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-            Text("GPS · ${w.place}", color = Color.White, fontSize = 15.sp, modifier = Modifier.clickable { saveGps(); loadFromGps() })
+            Text(if (isGps) "GPS · ${w.place}" else w.place, color = Color.White, fontSize = 15.sp, modifier = Modifier.clickable { saveGps(); loadFromGps() })
             Text("Search city", color = Gold, fontSize = 15.sp, modifier = Modifier.clickable { showSearch = true })
         }
         UnitsToggle(units) { onUnitsChange(it) }
         HorizontalPager(state = pager, modifier = Modifier.weight(1f)) { page ->
             when (page) {
                 0 -> OverviewPage(w)
-                1 -> TempPage(w, week, dayIdx, { week = it }, { dayIdx = it })
-                2 -> PrecipPage(w, week, dayIdx, { week = it }, { dayIdx = it })
+                1 -> TempPage(w, week, dayIdx, { week = it }, { dayIdx = it }, hourIdx, { hourIdx = it })
+                2 -> PrecipPage(w, week, dayIdx, { week = it }, { dayIdx = it }, hourIdx, { hourIdx = it })
                 3 -> AirPage(w, week, dayIdx, { week = it }, { dayIdx = it })
-                else -> SkiPage(skiData, units) { r -> saveCity(r.lat, r.lon, r.name); loadLatLon(r.lat, r.lon, r.name) }
+                else -> SkiPage(skiData, units, onRetry = { skiData = null; skiNonce++ }) { r -> isGps = false; saveCity(r.lat, r.lon, r.name); loadLatLon(r.lat, r.lon, r.name) }
             }
         }
         Row(Modifier.fillMaxWidth().padding(10.dp), horizontalArrangement = Arrangement.Center) {
             repeat(5) { i -> Text(if (i == pager.currentPage) "●" else "○", color = Gold, modifier = Modifier.padding(horizontal = 4.dp)) }
         }
         Text("Live data · OpenWeatherMap", color = Grey, fontSize = 11.sp, modifier = Modifier.align(Alignment.CenterHorizontally).padding(bottom = 8.dp))
-        LaunchedEffect(pager.currentPage) {
+        LaunchedEffect(pager.currentPage, skiNonce) {
             if (pager.currentPage == 4 && skiData == null) {
                 val u = units
                 skiData = try {
@@ -455,8 +502,8 @@ class MainActivity : ComponentActivity() {
 @Composable fun OverviewPage(w: Wx) {
     MetricScaffold({}) {
         Spacer(Modifier.height(30.dp))
-        Text("☁", fontSize = 90.sp, color = Color.White, modifier = Modifier.align(Alignment.CenterHorizontally))
-        Text("${w.temp}", fontSize = 170.sp, color = Gold, fontWeight = FontWeight.ExtraBold, modifier = Modifier.align(Alignment.CenterHorizontally))
+        CondVisual(w.cond)
+        Text("${w.temp}${w.tU()}", fontSize = 130.sp, color = Gold, fontWeight = FontWeight.ExtraBold, modifier = Modifier.align(Alignment.CenterHorizontally))
         Text(w.desc, color = Gold, fontSize = 26.sp, fontWeight = FontWeight.Bold, modifier = Modifier.align(Alignment.CenterHorizontally))
         Spacer(Modifier.height(24.dp))
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
@@ -464,48 +511,70 @@ class MainActivity : ComponentActivity() {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     Text(d.label, color = GoldDim, fontSize = 10.sp)
                     Text(when (d.cond) { "Snow" -> "❄"; "Rain" -> "🌧"; "Clouds" -> "☁"; else -> "☀" }, fontSize = 16.sp)
-                    Text("${d.high}", color = Gold, fontWeight = FontWeight.Bold, fontSize = 15.sp)
-                    Text("${d.low}", color = GoldDim, fontSize = 15.sp)
+                    Text("${d.high}°", color = Gold, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+                    Text("${d.low}°", color = GoldDim, fontSize = 15.sp)
                 }
             }
         }
     }
 }
 
-@Composable fun TempPage(w: Wx, week: Boolean, dayIdx: Int, onWeek: (Boolean) -> Unit, onDay: (Int) -> Unit) {
+@Composable fun TempPage(w: Wx, week: Boolean, dayIdx: Int, onWeek: (Boolean) -> Unit, onDay: (Int) -> Unit,
+                         hourIdx: Int, onHour: (Int) -> Unit) {
     val d = w.days.getOrNull(dayIdx)
+    val slot = w.hours.getOrNull(hourIdx)
+    val big = when { week && d != null -> d.high; !week && slot != null -> slot.temp; else -> w.temp }
     MetricScaffold({}) {
-        Text(if (week && d != null) "${d.high}" else "${w.temp}", fontSize = 150.sp, color = Gold, fontWeight = FontWeight.ExtraBold,
+        Text("$big${w.tU()}", fontSize = 120.sp, color = Gold, fontWeight = FontWeight.ExtraBold,
             modifier = Modifier.align(Alignment.CenterHorizontally))
         Text("Temperature", color = Gold, fontSize = 24.sp, fontWeight = FontWeight.Bold)
         Spacer(Modifier.height(8.dp))
-        PanelRow("TEMPERATURE", "${w.temp}${w.tU()}", highlight = true)
+        PanelRow("TEMPERATURE", "${if (!week && slot != null) slot.temp else w.temp}${w.tU()}", highlight = true)
         PanelRow("HIGH", "${if (week && d != null) d.high else w.high}${w.tU()}")
         PanelRow("LOW", "${if (week && d != null) d.low else w.low}${w.tU()}")
-        PanelRow("FEELS LIKE", "${w.feels}${w.tU()}")
-        PanelRow("HUMIDITY", "${w.humidity}%")
-        PanelRow("DEW POINT", "${w.dewPoint}${w.tU()}")
+        if (week && d != null) PanelRow("CONDITION", d.cond.uppercase())
+        else {
+            PanelRow("FEELS LIKE", "${w.feels}${w.tU()}")
+            PanelRow("HUMIDITY", "${w.humidity}%")
+            PanelRow("DEW POINT", "${w.dewPoint}${w.tU()}")
+        }
         Spacer(Modifier.height(12.dp))
-        if (week) WeekGraph(w.days.map { it.high.toDouble() }, w.tU(), filled = false)
-        else WeekGraph(w.hourlyTemps.map { it.toDouble() }, w.tU(), filled = false)
-        ScrubberToggle(week, onWeek, dayIdx, onDay, w.days.size)
+        if (week) WeekGraph(w.days.map { it.high.toDouble() }, w.tU(), filled = false, labels = w.days.map { it.label })
+        else WeekGraph(w.hours.map { it.temp.toDouble() }, w.tU(), filled = false, labels = w.hours.map { "%02d:00".format(it.hour) })
+        ScrubberToggle(week, onWeek, dayIdx, onDay, w.days.size, hourIdx, onHour, w.hours.size,
+            if (slot != null) "%02d:00".format(slot.hour) else "")
     }
 }
 
-@Composable fun PrecipPage(w: Wx, week: Boolean, dayIdx: Int, onWeek: (Boolean) -> Unit, onDay: (Int) -> Unit) {
+@Composable fun PrecipPage(w: Wx, week: Boolean, dayIdx: Int, onWeek: (Boolean) -> Unit, onDay: (Int) -> Unit,
+                           hourIdx: Int, onHour: (Int) -> Unit) {
     val d = w.days.getOrNull(dayIdx)
-    val rate = if (week && d != null) d.precipInPerDay else w.precipInPerDay
-    val snow = if (week && d != null) d.isSnow else w.isSnow
+    val slot = w.hours.getOrNull(hourIdx)
+    val rate: Double; val snow: Boolean; val pop: Int; val accum: Float
+    if (week && d != null) {
+        rate = d.precipInPerDay; snow = d.isSnow; pop = d.popPct
+        val maxDay = w.days.maxOfOrNull { it.precipInPerDay } ?: 0.0
+        accum = if (snow && maxDay > 0) (d.precipInPerDay / maxDay).toFloat() else 0f
+    } else if (slot != null) {
+        rate = slot.precip * 8; snow = slot.isSnow; pop = slot.popPct
+        val total = w.hours.sumOf { it.precip }
+        val upto = w.hours.take(hourIdx + 1).sumOf { it.precip }
+        accum = if (snow && total > 0) (upto / total).toFloat() else 0f
+    } else {
+        rate = w.precipInPerDay; snow = w.isSnow; pop = w.popPct; accum = 0f
+    }
     MetricScaffold({}) {
-        PrecipDisc(isSnow = snow, rateInPerDay = rate)
+        PrecipDisc(isSnow = snow, rateInPerDay = rate, accum = accum)
         Text("Precipitation", color = Gold, fontSize = 24.sp, fontWeight = FontWeight.Bold)
         Spacer(Modifier.height(8.dp))
         PanelRow("RATE", if (w.imp()) String.format("%.2f IN/DAY", rate) else String.format("%.1f MM/DAY", rate), highlight = true)
-        PanelRow("CHANCE", "${if (week && d != null) d.popPct else w.popPct}%")
+        PanelRow("CHANCE", "$pop%")
         PanelRow("TYPE", if (snow) "SNOW" else if (rate > 0) "RAIN" else "NONE")
         Spacer(Modifier.height(12.dp))
-        WeekGraph(w.days.map { it.precipInPerDay }, if (w.imp()) "IN" else "MM", filled = true)
-        ScrubberToggle(week, onWeek, dayIdx, onDay, w.days.size)
+        if (week) WeekGraph(w.days.map { it.precipInPerDay }, if (w.imp()) "IN" else "MM", filled = true, labels = w.days.map { it.label })
+        else WeekGraph(w.hours.map { it.precip }, if (w.imp()) "IN" else "MM", filled = true, labels = w.hours.map { "%02d:00".format(it.hour) })
+        ScrubberToggle(week, onWeek, dayIdx, onDay, w.days.size, hourIdx, onHour, w.hours.size,
+            if (slot != null) "%02d:00".format(slot.hour) else "")
     }
 }
 
@@ -520,20 +589,29 @@ class MainActivity : ComponentActivity() {
         PanelRow("VISIBILITY", if (w.visibilityMi >= 0) String.format("%.1f %s", w.visibilityMi, if (w.imp()) "MI" else "KM") else "--")
         PanelRow("PRESSURE", "${w.pressure} HPA")
         PanelRow("AQI", w.aqi)
-        PanelRow("POLLEN", "--")
+        val d = w.days.getOrNull(dayIdx)
+        if (week && d != null) PanelRow("PEAK WIND ${d.label}", "${d.windMax} ${w.wU()}")
         Spacer(Modifier.height(12.dp))
-        WeekGraph(w.days.map { it.high.toDouble() }, w.wU(), filled = false)
+        WeekGraph(w.days.map { it.windMax.toDouble() }, w.wU(), filled = false, labels = w.days.map { it.label })
         ScrubberToggle(week, onWeek, dayIdx, onDay, w.days.size)
     }
 }
 
-@Composable fun SkiPage(data: List<Pair<Resort, Wx>>?, units: String, onOpen: (Resort) -> Unit) {
-    Column(Modifier.fillMaxSize().background(Bg).padding(20.dp)) {
+@Composable fun SkiPage(data: List<Pair<Resort, Wx>>?, units: String, onRetry: () -> Unit = {}, onOpen: (Resort) -> Unit) {
+    Column(Modifier.fillMaxSize().background(Bg).statusBarsPadding().padding(20.dp)) {
         Text("Ski Pack", color = Gold, fontSize = 24.sp, fontWeight = FontWeight.Bold)
         Text("Tahoe resorts · new snow is a 10:1 estimate from live precipitation", color = Grey, fontSize = 12.sp)
         Spacer(Modifier.height(14.dp))
         if (data == null) {
             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator(color = Gold) }
+        } else if (data.isEmpty()) {
+            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text("Couldn't load resorts.", color = Color.White)
+                    Button(onClick = onRetry, modifier = Modifier.padding(top = 12.dp),
+                        colors = ButtonDefaults.buttonColors(containerColor = Gold, contentColor = Color.Black)) { Text("Retry") }
+                }
+            }
         } else {
             Column(Modifier.verticalScroll(rememberScrollState())) {
                 for ((r, w) in data) {
@@ -544,10 +622,10 @@ class MainActivity : ComponentActivity() {
                         }
                         val snowTxt = when {
                             w.precipInPerDay <= 0.0 -> "no new snow today"
-                            w.isSnow -> "≈ new snow " + (if (w.units == "imperial") String.format("%.1f IN", w.precipInPerDay * 10) else String.format("%.0f CM", w.precipInPerDay * 10))
+                            w.isSnow -> "≈ new snow " + (if (w.units == "imperial") String.format("%.1f IN", w.precipInPerDay * 10) else String.format("%.0f CM", w.precipInPerDay))
                             else -> "rain today — " + (if (w.units == "imperial") String.format("%.2f IN", w.precipInPerDay) else String.format("%.1f MM", w.precipInPerDay))
                         }
-                        Text("base ${r.baseFt} FT · ${w.desc.lowercase()} · $snowTxt · wind ${w.windMph} ${if (w.units == "imperial") "MPH" else "KM/H"}",
+                        Text("base ${if (w.units == "imperial") "${r.baseFt} FT" else "${(r.baseFt * 0.3048).roundToInt()} M"} · ${w.desc.lowercase()} · $snowTxt · wind ${w.windMph} ${if (w.units == "imperial") "MPH" else "KM/H"}",
                             color = Grey, fontSize = 13.sp)
                     }
                     Divider(color = Color(0xFF333333))
@@ -560,17 +638,21 @@ class MainActivity : ComponentActivity() {
 }
 
 @Composable fun SearchScreen(onPick: (Api.City) -> Unit, onGps: () -> Unit, onBack: () -> Unit) {
-    val scope = rememberCoroutineScope()
     var q by remember { mutableStateOf("") }
     var results by remember { mutableStateOf<List<Api.City>>(listOf()) }
     var searched by remember { mutableStateOf(false) }
-    Column(Modifier.fillMaxSize().background(Bg).padding(20.dp)) {
+    androidx.activity.compose.BackHandler { onBack() }
+    LaunchedEffect(q) {
+        if (q.trim().length < 2) { results = listOf(); searched = false; return@LaunchedEffect }
+        kotlinx.coroutines.delay(400)
+        searched = true
+        results = try { Api.searchCities(q.trim()) } catch (e: Exception) { listOf() }
+    }
+    Column(Modifier.fillMaxSize().background(Bg).statusBarsPadding().padding(20.dp)) {
+        Text("← Back", color = Blue, fontSize = 16.sp, modifier = Modifier.padding(bottom = 12.dp).clickable { onBack() })
         OutlinedTextField(value = q, onValueChange = { q = it }, label = { Text("Search city or place") },
             singleLine = true, modifier = Modifier.fillMaxWidth(),
             colors = OutlinedTextFieldDefaults.colors(focusedTextColor = Color.White, unfocusedTextColor = Color.White))
-        Button(onClick = { scope.launch { searched = true; results = try { Api.searchCities(q) } catch (e: Exception) { listOf() } } },
-            colors = ButtonDefaults.buttonColors(containerColor = Gold, contentColor = Color.Black),
-            modifier = Modifier.padding(top = 10.dp).fillMaxWidth()) { Text("Search") }
         Text("⌖ Use my location", color = Color.White, fontSize = 17.sp,
             modifier = Modifier.padding(vertical = 16.dp).clickable { onGps() })
         if (searched && results.isEmpty()) Text("No places found. Check the spelling.", color = Grey)
@@ -581,6 +663,5 @@ class MainActivity : ComponentActivity() {
             }
             HorizontalDivider(color = Color(0xFF3A3A40))
         } }
-        TextButton(onClick = onBack) { Text("Back", color = Blue) }
     }
 }

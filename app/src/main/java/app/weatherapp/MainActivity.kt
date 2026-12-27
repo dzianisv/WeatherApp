@@ -115,12 +115,21 @@ object Api {
         val temp = m.getDouble("temp")
         val cond = w0.getString("main")
         val isSnowNow = cond.equals("Snow", true)
-        // daily aggregates from 3h forecast
+        // daily aggregates from 3h forecast, grouped by the LOCATION's local
+        // date (dt_txt is UTC — grouping by it shifts every day and mislabels
+        // weekdays: local Sunday wore Monday's label).
+        val tzOff = fc.getJSONObject("city").optInt("timezone", 0)
+        fun localDateKey(dtSec: Long): String {
+            val f = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US)
+            f.timeZone = java.util.TimeZone.getTimeZone("UTC")
+            return f.format(java.util.Date((dtSec + tzOff) * 1000))
+        }
+        fun localHour(dtSec: Long): Int = (((dtSec + tzOff) / 3600) % 24).toInt()
         val byDay = linkedMapOf<String, MutableList<JSONObject>>()
         val list = fc.getJSONArray("list")
         for (i in 0 until list.length()) {
             val it = list.getJSONObject(i)
-            byDay.getOrPut(it.getString("dt_txt").substring(0, 10)) { mutableListOf() }.add(it)
+            byDay.getOrPut(localDateKey(it.getLong("dt"))) { mutableListOf() }.add(it)
         }
         val dayNames = listOf("SUN","MON","TUE","WED","THU","FRI","SAT")
         val days = byDay.entries.take(7).mapIndexed { idx, (date, items) ->
@@ -133,14 +142,13 @@ object Api {
                 wMax = max(wMax, it.getJSONObject("wind").getDouble("speed"))
                 rainMm += it.optJSONObject("rain")?.optDouble("3h", 0.0) ?: 0.0
                 snowMm += it.optJSONObject("snow")?.optDouble("3h", 0.0) ?: 0.0
-                // Type by TEMPERATURE-WEIGHTED volume, not raw volume: snow falls
-                // at/below freezing, rain above it. Raw-volume majority mislabels
-                // Tahoe days (warm wet evening outweighs a snowy cold day).
-                val entryTempC = if (imp) (mm.getDouble("temp") - 32) * 5 / 9 else mm.getDouble("temp")
-                val vol = (it.optJSONObject("rain")?.optDouble("3h", 0.0) ?: 0.0) +
-                          (it.optJSONObject("snow")?.optDouble("3h", 0.0) ?: 0.0)
-                if (vol > 0) { if (entryTempC <= 1.0) snowW += vol else rainW += vol }
-                if (it.getString("dt_txt").substring(11, 13) == "12") c = it.getJSONArray("weather").getJSONObject(0).getString("main")
+                // Type from the provider's OWN rain/snow split: OpenWeather puts
+                // each slot's volume in rain{} or snow{} from its model. A surface-
+                // temperature threshold overruled it wrongly (Wed 2026-12-30: API
+                // said 120mm snow / 0 rain at +2..+3C, a +1C rule called it rain).
+                snowW += it.optJSONObject("snow")?.optDouble("3h", 0.0) ?: 0.0
+                rainW += it.optJSONObject("rain")?.optDouble("3h", 0.0) ?: 0.0
+                if (localHour(it.getLong("dt")) == 12) c = it.getJSONArray("weather").getJSONObject(0).getString("main")
             }
             val cal = java.util.Calendar.getInstance()
             val parts = date.split("-").map { it.toInt() }
@@ -157,7 +165,7 @@ object Api {
             val r = it.optJSONObject("rain")?.optDouble("3h", 0.0) ?: 0.0
             val sn = it.optJSONObject("snow")?.optDouble("3h", 0.0) ?: 0.0
             val pv = if (imp) (r + sn) / 25.4 else r + sn
-            HourSlot(it.getString("dt_txt").substring(11, 13).toInt(),
+            HourSlot(localHour(it.getLong("dt")),
                 it.getJSONObject("main").getDouble("temp").roundToInt(), pv,
                 (r + sn) > 0.0 && sn >= r, (it.optDouble("pop", 0.0) * 100).roundToInt())
         }

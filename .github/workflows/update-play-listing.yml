@@ -1,0 +1,18 @@
+name: Update Play Listing
+on: { workflow_dispatch: }
+permissions: { contents: read }
+jobs:
+  listing:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Publish listing (text + cards)
+        env:
+          PLAY_SERVICE_ACCOUNT_JSON: "${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}"
+        run: |
+          pip install -q google-api-python-client google-auth
+          python3 scripts/update_play_listing.py
+      - name: Verify listing readback
+        env:
+          PLAY_SERVICE_ACCOUNT_JSON: "${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}"
+        run: python3 scripts/verify_play_listing.py

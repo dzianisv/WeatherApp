@@ -71,8 +71,11 @@ PY
 )
 adb shell input tap $TAP
 sleep 2
-adb shell input tap 540 220
+adb shell input tap 540 345
+sleep 1
 adb shell input text "Truckee"
-sleep 4
+sleep 5
+adb shell input keyevent 4
+sleep 1
 adb exec-out screencap -p > captures/cap-search.png
 ls -la captures/

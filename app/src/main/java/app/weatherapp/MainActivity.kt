@@ -338,7 +338,7 @@ object Api {
 
 // Simple condition visual for the Overview (drawn, not an emoji glyph).
 @Composable fun CondVisual(cond: String) {
-    Canvas(Modifier.fillMaxWidth().height(170.dp)) {
+    Canvas(Modifier.fillMaxWidth().height(148.dp)) {
         val cx = size.width / 2; val cy = size.height / 2
         when (cond) {
             "Clear" -> { drawCircle(Gold, radius = 95f, center = Offset(cx, cy)) }
@@ -509,11 +509,11 @@ class MainActivity : ComponentActivity() {
 
 @Composable fun OverviewPage(w: Wx) {
     MetricScaffold({}) {
-        Spacer(Modifier.height(30.dp))
+        Spacer(Modifier.height(12.dp))
         CondVisual(w.cond)
-        Text("${w.temp}${w.tU()}", fontSize = 130.sp, color = Gold, fontWeight = FontWeight.ExtraBold, modifier = Modifier.align(Alignment.CenterHorizontally))
+        Text("${w.temp}${w.tU()}", fontSize = 108.sp, color = Gold, fontWeight = FontWeight.ExtraBold, modifier = Modifier.align(Alignment.CenterHorizontally))
         Text(w.desc, color = Gold, fontSize = 26.sp, fontWeight = FontWeight.Bold, modifier = Modifier.align(Alignment.CenterHorizontally))
-        Spacer(Modifier.height(24.dp))
+        Spacer(Modifier.height(16.dp))
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
             w.days.forEach { d ->
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {

@@ -28,8 +28,26 @@ XML
 adb push /tmp/weatherapp.xml /data/local/tmp/weatherapp.xml
 adb shell "run-as app.weatherapp mkdir -p shared_prefs && run-as app.weatherapp cp /data/local/tmp/weatherapp.xml shared_prefs/weatherapp.xml"
 
+# Wait until the emulator's DNS actually resolves the API host — a first load
+# attempted before networking is up lands on the sticky error screen.
+for i in $(seq 1 30); do
+  adb shell ping -c 1 -W 2 api.openweathermap.org >/dev/null 2>&1 && break
+  sleep 3
+done
+
 adb shell am start -n app.weatherapp/.MainActivity
-sleep 14
+# If the error screen is showing anyway, tap its Retry until data loads.
+for i in 1 2 3 4; do
+  sleep 8
+  adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1
+  adb pull /sdcard/ui.xml /tmp/ui.xml >/dev/null 2>&1
+  if grep -q "Couldn't load weather" /tmp/ui.xml; then
+    adb shell input tap 300 1015
+  else
+    break
+  fi
+done
+sleep 4
 adb exec-out screencap -p > captures/cap-overview.png
 
 # Pager order: 0 Overview, 1 Temperature, 2 Precipitation, 3 Air, 4 Ski Pack.

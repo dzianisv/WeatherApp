@@ -1,0 +1,78 @@
+#!/usr/bin/env bash
+# Real-capture pipeline for store cards (app-builder §11: real captures only).
+# Runs inside the emulator step of screenshots.yml. Seeds the app with a
+# fixed city (Truckee — Den's test location) so no GPS/permission flow is
+# involved, opens every pager page, and screencaps each one.
+set -ux
+mkdir -p captures
+
+adb shell wm size 1080x1920
+adb shell settings put global window_animation_scale 0
+adb shell settings put global transition_animation_scale 0
+adb shell settings put global animator_duration_scale 0
+
+adb install -r app/build/outputs/apk/debug/app-debug.apk
+
+# Seed SharedPreferences before first launch: onboarded, city mode, Truckee.
+cat > /tmp/weatherapp.xml <<'XML'
+<?xml version='1.0' encoding='utf-8' standalone='yes' ?>
+<map>
+    <boolean name="onboarded" value="true" />
+    <string name="mode">city</string>
+    <string name="units">imperial</string>
+    <float name="lat" value="39.2966" />
+    <float name="lon" value="-120.113" />
+    <string name="name">Truckee</string>
+</map>
+XML
+adb push /tmp/weatherapp.xml /data/local/tmp/weatherapp.xml
+adb shell "run-as app.weatherapp mkdir -p shared_prefs && run-as app.weatherapp cp /data/local/tmp/weatherapp.xml shared_prefs/weatherapp.xml"
+
+adb shell am start -n app.weatherapp/.MainActivity
+sleep 14
+adb exec-out screencap -p > captures/cap-overview.png
+
+# Pager order: 0 Overview, 1 Temperature, 2 Precipitation, 3 Air, 4 Ski Pack.
+# Swipes start high (y=600) so the precipitation slider is never grabbed.
+adb shell input swipe 880 600 200 600 350; sleep 4
+adb exec-out screencap -p > captures/cap-temperature.png
+adb shell input swipe 880 600 200 600 350; sleep 4
+adb exec-out screencap -p > captures/cap-precipitation.png
+adb shell input swipe 880 600 200 600 350; sleep 4
+adb exec-out screencap -p > captures/cap-air.png
+adb shell input swipe 880 600 200 600 350; sleep 14
+adb exec-out screencap -p > captures/cap-ski.png
+
+# Back to page 0, then open Search via its real UI bounds.
+for i in 1 2 3 4; do adb shell input swipe 200 600 880 600 350; sleep 1; done
+sleep 2
+adb shell uiautomator dump /sdcard/ui.xml
+adb pull /sdcard/ui.xml /tmp/ui.xml
+python3 - <<'PY'
+import re
+xml = open('/tmp/ui.xml').read()
+m = re.search(r'text="Search city"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', xml)
+if m:
+    x = (int(m.group(1)) + int(m.group(3))) // 2
+    y = (int(m.group(2)) + int(m.group(4))) // 2
+    print(f"TAP {x} {y}")
+else:
+    print("TAP 880 150")
+PY
+TAP=$(python3 - <<'PY'
+import re
+xml = open('/tmp/ui.xml').read()
+m = re.search(r'text="Search city"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', xml)
+if m:
+    print((int(m.group(1)) + int(m.group(3))) // 2, (int(m.group(2)) + int(m.group(4))) // 2)
+else:
+    print(880, 150)
+PY
+)
+adb shell input tap $TAP
+sleep 2
+adb shell input tap 540 220
+adb shell input text "Truckee"
+sleep 4
+adb exec-out screencap -p > captures/cap-search.png
+ls -la captures/

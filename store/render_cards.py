@@ -34,9 +34,15 @@ def compose(cap_path, headline, w, h):
     img = Image.new("RGB", (w, h), BG)
     d = ImageDraw.Draw(img)
     margin = int(w * 0.067)
-    f = font(int(w * 0.082))
+    size = int(w * 0.082)
+    f = font(size)
+    while d.textlength(headline, font=f) > w - 2 * margin and size > 30:
+        size -= 4
+        f = font(size)
     d.text((margin, int(h * 0.055)), headline, font=f, fill=WHITE)
     cap = Image.open(cap_path).convert("RGB")
+    if "search" in os.path.basename(cap_path):
+        cap = cap.crop((0, 0, cap.width, 1250))  # search screen is mostly empty below the result
     box_w = w - 2 * margin
     box_h = h - int(h * 0.185)
     cap_fitted = ImageOps.contain(cap, (box_w, box_h))
@@ -56,16 +62,15 @@ def main():
         compose(src, headline, 1080, 1920).save(os.path.join(OUT, play_name))
         compose(src, headline, 1320, 2868).save(os.path.join(OUT, apple_name))
         print("built", play_name, apple_name)
-    # Feature graphic 1024x500: tagline left, disc crop from the real overview capture right.
-    cap = Image.open(os.path.join(CAP, "cap-overview.png")).convert("RGB")
+    # Feature graphic 1024x500: tagline left, disc crop from the real precipitation capture right.
+    cap = Image.open(os.path.join(CAP, "cap-precipitation.png")).convert("RGB")
     fg = Image.new("RGB", (1024, 500), BG)
     d = ImageDraw.Draw(fg)
-    d.text((56, 150), "Watch the snow", font=font(72), fill=WHITE)
+    d.text((56, 150), "Watch snow", font=font(72), fill=WHITE)
     d.text((56, 240), "actually fall", font=font(72), fill=WHITE)
     d.text((56, 360), "WeatherApp", font=font(44), fill=(245, 185, 66))
-    # disc sits center of the overview screen, roughly y 12%..52% of the capture
-    cw, ch = cap.size
-    crop = cap.crop((int(cw * 0.14), int(ch * 0.10), int(cw * 0.86), int(ch * 0.545)))
+    # the precipitation disc (falling snow + drift) spans roughly x 180..900, y 440..1160
+    crop = cap.crop((180, 440, 900, 1160))
     crop = ImageOps.fit(crop, (430, 430))
     mask = Image.new("L", crop.size, 0)
     ImageDraw.Draw(mask).rounded_rectangle([0, 0, 430, 430], radius=36, fill=255)

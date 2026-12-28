@@ -25,15 +25,17 @@ Download WeatherApp and see your weather move.
   disc: the app's hero visual as the brand mark (ASO: recognizable at
   thumbnail size, no text). Adaptive icon in the APK (foreground + #151517 bg).
 - **Feature graphic:** feature-graphic.png (1024×500)
-- **Phone screenshots (1080×1920, order = conversion order per ASO skill):**
-  1. shot-1-overview.png — "Weather, beautifully alive" (hero/value)
-  2. shot-2-precipitation.png — "See the storm coming" (differentiator)
-  3. shot-3-temperature.png — "Every degree, in detail"
-  4. shot-4-air.png — "Feel the wind"
-  5. shot-5-search.png — "Any place on Earth"
-  Note: marketing renders of the real UI; hero values are live OpenWeatherMap
-  data for Truckee, CA (25 Dec 2026). Replace with device captures before
-  production promotion if Play review asks.
+- **Phone screenshots (1080×1920, PH gallery order per app-builder §11):**
+  1. card-1-hero.png — "Weather in motion" (Overview, real capture)
+  2. card-2-precipitation.png — "Snowfall, hour by hour" (core action)
+  3. card-3-temperature.png — "Your week at a glance" (proof)
+  4. card-4-ski.png — "Fresh snow, every Tahoe resort" (differentiation)
+  5. card-5-search.png — "Any city, live weather" (CTA)
+  Built 2026-12-27 from REAL emulator captures (screenshots.yml CI artifact,
+  Truckee seed, live OpenWeather data) via store/render_cards.py; critique
+  gate passed (full-size contact sheet + 300 px). The old Pillow marketing
+  renders (shot-*.png) were deleted — §11 bans mockups. Apple-size set
+  (1320×2868) alongside as apple-*.png, assets-only (no iOS listing).
 - **Privacy policy:** privacy-policy.md (repo URL)
 - **Data safety (Play):** Location (approximate + precise) — collected, not
   shared, used only for app functionality (weather for the shown place);

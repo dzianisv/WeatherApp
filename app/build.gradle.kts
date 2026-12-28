@@ -13,13 +13,13 @@ val owKey: String = System.getenv("OPENWEATHER_API_KEY")
 
 android {
     namespace = "app.weatherapp"
-    compileSdk = 35
+    compileSdk = 36
     defaultConfig {
         applicationId = "app.weatherapp"
         minSdk = 26
-        targetSdk = 35
-        versionCode = 14
-        versionName = "0.5.4"
+        targetSdk = 36
+        versionCode = 15
+        versionName = "0.5.5"
         buildConfigField("String", "OPENWEATHER_API_KEY", "\"$owKey\"")
     }
     buildFeatures { compose = true; buildConfig = true }

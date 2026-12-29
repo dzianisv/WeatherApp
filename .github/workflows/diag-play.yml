@@ -1,0 +1,13 @@
+name: Diag Play API
+on: { workflow_dispatch: }
+permissions: { contents: read }
+jobs:
+  diag:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - env:
+          PLAY_SERVICE_ACCOUNT_JSON: "${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}"
+        run: |
+          pip install -q google-api-python-client google-auth
+          python3 scripts/diag_play.py

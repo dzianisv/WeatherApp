@@ -18,9 +18,9 @@ PACKAGE = "app.weatherapp"
 LANG = "en-US"
 STORE = "store"
 
-TITLE = "WeatherApp – Live Weather Snow"
-SHORT = "Live weather forecast: animated rain & snow discs, snow depth and ski reports."
-FULL = """Live weather forecast, brought to life. WeatherApp animates the sky above a floating disc: rain and snow fall at the real precipitation rate — and when snow piles up, a little walker wades through the drift at the true snow depth, ankle, knee or waist deep.
+TITLE = "WeatherApp: Rain Snow Sun Wind"
+SHORT = "Live weather forecast: animated rain, snow, sun & wind, snow depth, ski reports."
+FULL = """Live weather forecast, brought to life. WeatherApp animates the sky above a floating disc: rain and snow fall at the real precipitation rate, sunshine and clouds get their own art, the wind vane points the real wind direction — and when snow piles up, a little walker wades through the drift at the true snow depth, ankle, knee or waist deep.
 
 • Overview — giant temperature, condition art and the week ahead at a glance
 • Precipitation — rate, chance and type, an hour-by-hour day scrubber and a week graph; snow depth shown on a 175 cm walker, so a snowfall forecast becomes something you can feel

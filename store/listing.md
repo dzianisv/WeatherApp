@@ -1,11 +1,11 @@
 # WeatherApp — store listing (ASO per the `aso` skill + app-builder §10, rewritten 2026-12-29: title carries primary keyword + snow differentiator at 30/30, short leads with "live weather forecast", full description keyword-front-loaded with the snowdrift walker and Ski Pack use cases)
 
 ## Google Play (primary)
-- **Title (30/30):** WeatherApp – Live Weather Snow
-- **Short description (78/80):** Live weather forecast: animated rain & snow discs, snow depth and ski reports.
+- **Title (30/30):** WeatherApp: Rain Snow Sun Wind
+- **Short description (80/80):** Live weather forecast: animated rain, snow, sun & wind, snow depth, ski reports.
 - **Category:** Weather
 - **Full description:**
-Live weather forecast, brought to life. WeatherApp animates the sky above a floating disc: rain and snow fall at the real precipitation rate — and when snow piles up, a little walker wades through the drift at the true snow depth, ankle, knee or waist deep.
+Live weather forecast, brought to life. WeatherApp animates the sky above a floating disc: rain and snow fall at the real precipitation rate, sunshine and clouds get their own art, the wind vane points the real wind direction — and when snow piles up, a little walker wades through the drift at the true snow depth, ankle, knee or waist deep.
 
 • Overview — giant temperature, condition art and the week ahead at a glance
 • Precipitation — rate, chance and type, an hour-by-hour day scrubber and a week graph; snow depth shown on a 175 cm walker, so a snowfall forecast becomes something you can feel

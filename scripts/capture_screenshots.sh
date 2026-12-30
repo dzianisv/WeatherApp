@@ -91,6 +91,10 @@ snap captures/cap-temperature.png
 adb shell input swipe 880 600 200 600 350; sleep 4
 dismiss_anr
 snap captures/cap-precipitation.png
+# Record the first pass too — live weather decides which pass has a scene
+# worth animating; the release build picks the better recording.
+adb shell screenrecord --size 540x960 --time-limit 6 /sdcard/anim1.mp4 >/dev/null 2>&1 || true
+adb pull /sdcard/anim1.mp4 captures/animation1.mp4 >/dev/null 2>&1 || true
 adb shell input swipe 880 600 200 600 350; sleep 4
 dismiss_anr
 snap captures/cap-air.png

@@ -379,7 +379,10 @@ object Api {
         // surface rises toward his head as depth grows (capped at the neck).
         val manH = size.height * 0.50f
         val groundY = discY - 16f
-        val frac = (depthCm / 120f).coerceIn(0f, 0.85f)
+        // Visual burial caps at 60% of him: he is half head, so a literal
+        // scale past his shoulders leaves a floating head. The ruler and
+        // the panel always carry the true number.
+        val frac = (depthCm / 120f).coerceIn(0f, 0.60f)
         val snowTopY = groundY - frac * manH
         val showMan = manVisible
         // Cheburashka IS the walker now (Den, 2026-12-30 — the human is

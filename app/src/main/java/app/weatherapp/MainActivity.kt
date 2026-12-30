@@ -350,7 +350,11 @@ object Api {
     val windF = (windMph / 40f).coerceIn(0f, 1f)
     val gust = 0.6f + 0.4f * (0.5f + 0.5f * sin(t * 0.0011f) * sin(t * 0.00037f + 1.7f))
     val push = windDirX * windF * gust
-    val chebuImg = androidx.compose.ui.res.imageResource(id = R.drawable.chebu)
+    val chebuCtx = androidx.compose.ui.platform.LocalContext.current
+    val chebuImg = remember(chebuCtx) {
+        androidx.compose.ui.graphics.asImageBitmap(
+            android.graphics.BitmapFactory.decodeResource(chebuCtx.resources, R.drawable.chebu))
+    }
     Canvas(modifier.fillMaxWidth().height(300.dp)) {
         val cx = size.width / 2; val discY = size.height * 0.72f
         if (density > 0) {

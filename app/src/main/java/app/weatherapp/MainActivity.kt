@@ -559,8 +559,12 @@ fun snowLevel(cm: Float): String = when {
     }
 }
 
-@Composable fun MetricScaffold(onSearch: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
-    Column(Modifier.fillMaxSize().background(Bg).statusBarsPadding().padding(20.dp)) { content() }
+@Composable fun MetricScaffold(onSearch: () -> Unit, scroll: Boolean = false, content: @Composable ColumnScope.() -> Unit) {
+    // Tall pages (Temperature, Air) scroll vertically: their panel +
+    // graph + scrubber never fit a short screen, and the tail was
+    // silently clipped (found on the v0.5.27 Air capture, 2026-12-30).
+    val mod = if (scroll) Modifier.verticalScroll(rememberScrollState()) else Modifier
+    Column(Modifier.fillMaxSize().background(Bg).statusBarsPadding().padding(20.dp).then(mod)) { content() }
 }
 
 // Simple condition visual for the Overview (drawn, not an emoji glyph).
@@ -778,7 +782,7 @@ class MainActivity : ComponentActivity() {
     val d = w.days.getOrNull(dayIdx)
     val slot = w.hours.getOrNull(hourIdx)
     val big = when { week && d != null -> d.high; !week && slot != null -> slot.temp; else -> w.temp }
-    MetricScaffold({}) {
+    MetricScaffold({}, scroll = true) {
         ChebuFigure(tempCOf(w), raining = !w.isSnow && w.precipInPerDay > 0.0, height = 112.dp)
         Text("$big${w.tU()}", fontSize = 120.sp, color = Gold, fontWeight = FontWeight.ExtraBold,
             modifier = Modifier.align(Alignment.CenterHorizontally))
@@ -855,7 +859,7 @@ class MainActivity : ComponentActivity() {
 }
 
 @Composable fun AirPage(w: Wx, week: Boolean, dayIdx: Int, onWeek: (Boolean) -> Unit, onDay: (Int) -> Unit) {
-    MetricScaffold({}) {
+    MetricScaffold({}, scroll = true) {
         ChebuFigure(tempCOf(w), raining = !w.isSnow && w.precipInPerDay > 0.0, height = 92.dp)
         WindVane(w.windMph, when (w.windDir) { "N" -> 270f; "NE" -> 315f; "E" -> 0f; "SE" -> 45f; "S" -> 90f; "SW" -> 135f; "W" -> 180f; else -> 225f })
         Text("Air", color = Gold, fontSize = 24.sp, fontWeight = FontWeight.Bold)

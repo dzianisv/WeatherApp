@@ -11,6 +11,23 @@ adb shell settings put global window_animation_scale 0
 adb shell settings put global transition_animation_scale 0
 adb shell settings put global animator_duration_scale 0
 
+
+# The emulator's launcher can throw an ANR dialog ("... isn't responding")
+# that eats every following tap and sits on every capture (it ruined the
+# whole v0.5.10 run). Dismiss it via "Wait" whenever it is on screen.
+dismiss_anr() {
+  for j in 1 2 3; do
+    adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1
+    adb pull /sdcard/ui.xml /tmp/ui.xml >/dev/null 2>&1
+    if grep -q "isn't responding" /tmp/ui.xml; then
+      adb shell input tap 350 1105
+      sleep 3
+    else
+      break
+    fi
+  done
+}
+
 adb install -r app/build/outputs/apk/debug/app-debug.apk
 
 # Seed SharedPreferences before first launch: onboarded, city mode, Truckee.
@@ -48,17 +65,22 @@ for i in 1 2 3 4; do
   fi
 done
 sleep 4
+dismiss_anr
 adb exec-out screencap -p > captures/cap-overview.png
 
 # Pager order: 0 Overview, 1 Temperature, 2 Precipitation, 3 Air, 4 Ski Pack.
 # Swipes start high (y=600) so the precipitation slider is never grabbed.
 adb shell input swipe 880 600 200 600 350; sleep 4
+dismiss_anr
 adb exec-out screencap -p > captures/cap-temperature.png
 adb shell input swipe 880 600 200 600 350; sleep 4
+dismiss_anr
 adb exec-out screencap -p > captures/cap-precipitation.png
 adb shell input swipe 880 600 200 600 350; sleep 4
+dismiss_anr
 adb exec-out screencap -p > captures/cap-air.png
 adb shell input swipe 880 600 200 600 350; sleep 14
+dismiss_anr
 adb exec-out screencap -p > captures/cap-ski.png
 
 # Back to page 0, then open Search via its real UI bounds.
@@ -95,6 +117,7 @@ adb shell input text "Truckee"
 sleep 5
 adb shell input keyevent 4
 sleep 1
+dismiss_anr
 adb exec-out screencap -p > captures/cap-search.png
 
 # Second pass: the snowdrift man only exists in a snow scene. Re-seed to
@@ -129,5 +152,6 @@ sleep 4
 adb shell input swipe 880 600 200 600 350; sleep 4
 adb shell input swipe 880 600 200 600 350; sleep 4
 adb shell input swipe 150 1660 980 1660 600; sleep 3
+dismiss_anr
 adb exec-out screencap -p > captures/cap-precipitation-snow.png
 ls -la captures/

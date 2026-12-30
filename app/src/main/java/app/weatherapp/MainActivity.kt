@@ -708,7 +708,6 @@ class MainActivity : ComponentActivity() {
     // single vertically scrolling column under the pinned header — the
     // iOS Weather pattern. No pager, no dots.
     val scrollState = rememberScrollState()
-    val scope = rememberCoroutineScope()
     Column(Modifier.fillMaxSize().background(Bg).statusBarsPadding()) {
         // The top band: the current temperature always visible — the
         // sections below scroll, it stays. (Cheburashka himself lives

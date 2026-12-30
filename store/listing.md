@@ -1,24 +1,22 @@
-# WeatherApp — store listing (ASO, per app-store-optimization skill)
+# WeatherApp — store listing (ASO per the `aso` skill + app-builder §10, rewritten 2026-12-29: title carries primary keyword + snow differentiator at 30/30, short leads with "live weather forecast", full description keyword-front-loaded with the snowdrift walker and Ski Pack use cases)
 
 ## Google Play (primary)
-- **Title (25/30):** WeatherApp — Live Weather
-- **Short description (78/80):** Animated live weather: rain & snow discs, temperature, wind — for any place.
+- **Title (30/30):** WeatherApp – Live Weather Snow
+- **Short description (78/80):** Live weather forecast: animated rain & snow discs, snow depth and ski reports.
 - **Category:** Weather
 - **Full description:**
-Weather, beautifully alive.
+Live weather forecast, brought to life. WeatherApp animates the sky above a floating disc: rain and snow fall at the real precipitation rate — and when snow piles up, a little walker wades through the drift at the true snow depth, ankle, knee or waist deep.
 
-WeatherApp turns live weather into motion: rain and snow fall onto a floating
-disc at the real precipitation rate, the wind vane spins at the real wind
-speed, and every number comes live from OpenWeatherMap.
+• Overview — giant temperature, condition art and the week ahead at a glance
+• Precipitation — rate, chance and type, an hour-by-hour day scrubber and a week graph; snow depth shown on a 175 cm walker, so a snowfall forecast becomes something you can feel
+• Temperature — high and low, feels-like, humidity and dew point, with an hourly graph
+• Air — wind speed, gusts and direction, visibility, pressure and air quality (AQI)
+• Ski Pack — live conditions and new-snow estimates for 8 Tahoe resorts: Northstar, Palisades Tahoe, Sugar Bowl, Boreal, Heavenly, Kirkwood, Sierra-at-Tahoe and Diamond Peak
+• Any place on Earth — GPS for where you are, instant search for anywhere else
 
-• Overview — giant temperature, condition and an 8-day strip at a glance
-• Precipitation — rate, chance and type, with a week graph and day scrubber
-• Temperature — feels-like, high/low, humidity and dew point
-• Air — wind speed, gusts, direction, visibility, pressure and AQI
-• Any place on Earth — GPS for where you are, search for anywhere else
+Planning a Tahoe ski day? Check the new snow by resort before you drive. Heading out into a storm? Scrub through the day and watch the drift grow around the walker before you go.
 
-No account. No ads. Your location is used only to show your local weather and
-is never stored or shared.
+No account. No ads. Your location is used only to fetch your local weather and is never stored or shared. Weather data comes live from OpenWeatherMap.
 
 Download WeatherApp and see your weather move.
 - **Icon:** icon-512.png (512×512) — moon + cloud, snow falling onto the gold

@@ -18,20 +18,20 @@ PACKAGE = "app.weatherapp"
 LANG = "en-US"
 STORE = "store"
 
-TITLE = "WeatherApp — Live Weather"
-SHORT = "Animated live weather: rain & snow discs, temperature, wind — for any place."
-FULL = """Weather, beautifully alive.
+TITLE = "WeatherApp – Live Weather Snow"
+SHORT = "Live weather forecast: animated rain & snow discs, snow depth and ski reports."
+FULL = """Live weather forecast, brought to life. WeatherApp animates the sky above a floating disc: rain and snow fall at the real precipitation rate — and when snow piles up, a little walker wades through the drift at the true snow depth, ankle, knee or waist deep.
 
-WeatherApp turns live weather into motion: rain and snow fall onto a floating disc at the real precipitation rate, the wind vane points in the real wind direction, and every number comes live from OpenWeatherMap.
+• Overview — giant temperature, condition art and the week ahead at a glance
+• Precipitation — rate, chance and type, an hour-by-hour day scrubber and a week graph; snow depth shown on a 175 cm walker, so a snowfall forecast becomes something you can feel
+• Temperature — high and low, feels-like, humidity and dew point, with an hourly graph
+• Air — wind speed, gusts and direction, visibility, pressure and air quality (AQI)
+• Ski Pack — live conditions and new-snow estimates for 8 Tahoe resorts: Northstar, Palisades Tahoe, Sugar Bowl, Boreal, Heavenly, Kirkwood, Sierra-at-Tahoe and Diamond Peak
+• Any place on Earth — GPS for where you are, instant search for anywhere else
 
-• Overview — giant temperature, condition and an 8-day strip at a glance
-• Precipitation — rate, chance and type, with a week graph and day scrubber
-• Temperature — feels-like, high/low, humidity and dew point
-• Air — wind speed, gusts, direction, visibility, pressure and AQI
-• Ski Pack — live conditions and new-snow estimates for 8 Tahoe resorts
-• Any place on Earth — GPS for where you are, search for anywhere else
+Planning a Tahoe ski day? Check the new snow by resort before you drive. Heading out into a storm? Scrub through the day and watch the drift grow around the walker before you go.
 
-No account. No ads. Your location is used only to show your local weather and is never stored or shared.
+No account. No ads. Your location is used only to fetch your local weather and is never stored or shared. Weather data comes live from OpenWeatherMap.
 
 Download WeatherApp and see your weather move."""
 

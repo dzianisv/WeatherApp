@@ -28,6 +28,21 @@ dismiss_anr() {
   done
 }
 
+
+# Capture with verification: if the ANR dialog is on screen AFTER the shot,
+# dismiss it and retake — a dialog can land between the pre-check and the
+# screencap (it did on the v0.5.14 run).
+snap() {
+  for try in 1 2 3; do
+    dismiss_anr
+    adb exec-out screencap -p > "$1"
+    adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1
+    adb pull /sdcard/ui.xml /tmp/ui.xml >/dev/null 2>&1
+    grep -q "isn't responding" /tmp/ui.xml || break
+  done
+  dismiss_anr
+}
+
 adb install -r app/build/outputs/apk/debug/app-debug.apk
 
 # Seed SharedPreferences before first launch: onboarded, city mode, Truckee.
@@ -66,22 +81,22 @@ for i in 1 2 3 4; do
 done
 sleep 4
 dismiss_anr
-adb exec-out screencap -p > captures/cap-overview.png
+snap captures/cap-overview.png
 
 # Pager order: 0 Overview, 1 Temperature, 2 Precipitation, 3 Air, 4 Ski Pack.
 # Swipes start high (y=600) so the precipitation slider is never grabbed.
 adb shell input swipe 880 600 200 600 350; sleep 4
 dismiss_anr
-adb exec-out screencap -p > captures/cap-temperature.png
+snap captures/cap-temperature.png
 adb shell input swipe 880 600 200 600 350; sleep 4
 dismiss_anr
-adb exec-out screencap -p > captures/cap-precipitation.png
+snap captures/cap-precipitation.png
 adb shell input swipe 880 600 200 600 350; sleep 4
 dismiss_anr
-adb exec-out screencap -p > captures/cap-air.png
+snap captures/cap-air.png
 adb shell input swipe 880 600 200 600 350; sleep 14
 dismiss_anr
-adb exec-out screencap -p > captures/cap-ski.png
+snap captures/cap-ski.png
 
 # Back to page 0, then open Search via its real UI bounds.
 for i in 1 2 3 4; do adb shell input swipe 200 600 880 600 350; sleep 1; done
@@ -118,7 +133,7 @@ sleep 5
 adb shell input keyevent 4
 sleep 1
 dismiss_anr
-adb exec-out screencap -p > captures/cap-search.png
+snap captures/cap-search.png
 
 # Second pass: the snowdrift man only exists in a snow scene. Re-seed to
 # Kirkwood (7,800 ft) where the storm is all snow, open Precipitation and
@@ -153,7 +168,7 @@ adb shell input swipe 880 600 200 600 350; sleep 4
 adb shell input swipe 880 600 200 600 350; sleep 4
 adb shell input swipe 150 1660 980 1660 600; sleep 3
 dismiss_anr
-adb exec-out screencap -p > captures/cap-precipitation-snow.png
+snap captures/cap-precipitation-snow.png
 # Animation proof: 6 seconds of the actual walk (man + Cheburashka in the
 # drift), recorded off the emulator screen, converted to GIF in the workflow.
 adb shell screenrecord --size 540x960 --time-limit 6 /sdcard/anim.mp4 >/dev/null 2>&1 || true

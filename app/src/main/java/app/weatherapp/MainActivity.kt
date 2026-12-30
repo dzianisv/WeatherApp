@@ -353,27 +353,6 @@ fun tempCOf(w: Wx): Double = if (w.imp()) (w.temp - 32) * 5.0 / 9.0 else w.temp.
 fun chebuFor(tempC: Double, raining: Boolean): Int =
     if (raining) R.drawable.chebu_rain else chebuOutfit(tempC)
 
-// Cheburashka lives at the top of the app on every screen (Den,
-// 2026-12-30), dressed for the current temperature, bobbing gently,
-// next to the always-visible current temperature.
-@Composable fun ChebuHeader(tempC: Double, raining: Boolean = false) {
-    var t by remember { mutableStateOf(0L) }
-    LaunchedEffect(Unit) { while (true) { withFrameMillis { t = it } } }
-    val ctx = LocalContext.current
-    val res = chebuFor(tempC, raining)
-    val img = remember(res) {
-        android.graphics.BitmapFactory.decodeResource(ctx.resources, res).asImageBitmap()
-    }
-    val bob = sin(t * 0.0022f) * 3f
-    Canvas(Modifier.size(76.dp)) {
-        val h = size.height * 0.94f
-        val wdt = h * img.width.toFloat() / img.height.toFloat()
-        drawImage(img,
-            dstOffset = androidx.compose.ui.unit.IntOffset(((size.width - wdt) / 2f).roundToInt(), ((size.height - h) / 2f + bob).roundToInt()),
-            dstSize = androidx.compose.ui.unit.IntSize(wdt.roundToInt(), h.roundToInt()))
-    }
-}
-
 // The walker: 175 cm tall. In snow, the depth (accumulated snowfall, 10:1)
 // buries him to depth/175 of his height; the deeper it is, the slower and
 // harder he walks. In rain he walks the disc under the falling rain.
@@ -703,12 +682,11 @@ class MainActivity : ComponentActivity() {
     var dayIdx by remember { mutableStateOf(0) }
     val pager = rememberPagerState(pageCount = { 5 })
     Column(Modifier.fillMaxSize().background(Bg).statusBarsPadding()) {
-        // The top band (Den, 2026-12-30): Cheburashka on every screen,
-        // dressed for the temperature, and the current temperature always
-        // visible — the pages below swipe, he stays.
+        // The top band: the current temperature always visible on every
+        // screen — the pages below swipe, it stays. (Cheburashka himself
+        // lives in the animated scene in the center of the main screen,
+        // Den, 2026-12-30 — not as a small corner sprite.)
         Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-            ChebuHeader(tempCOf(w), raining = !w.isSnow && w.precipInPerDay > 0.0)
-            Spacer(Modifier.width(10.dp))
             Column(Modifier.weight(1f)) {
                 Text("${w.temp}${w.tU()}", color = Gold, fontSize = 34.sp, fontWeight = FontWeight.ExtraBold)
                 Text(w.desc, color = Color.White, fontSize = 13.sp)
@@ -742,9 +720,20 @@ class MainActivity : ComponentActivity() {
 }
 
 @Composable fun OverviewPage(w: Wx) {
+    // The main screen carries the full animated scene in the CENTER
+    // (Den, 2026-12-30): the disc with today's puddle or snowdrift and
+    // Cheburashka in it — not a small sprite in a corner.
+    val windMphEq = if (w.imp()) w.windMph.toFloat() else w.windMph / 1.609f
+    val dirDeg = when (w.windDir) { "N" -> 270f; "NE" -> 315f; "E" -> 0f; "SE" -> 45f; "S" -> 90f; "SW" -> 135f; "W" -> 180f; else -> 225f }
+    val windDirX = -cos(Math.toRadians(dirDeg.toDouble())).toFloat()
+    val daySnowCm = (if (w.imp()) w.hours.filter { it.isSnow }.sumOf { it.precip } * 25.4
+                     else w.hours.filter { it.isSnow }.sumOf { it.precip }).toFloat()
+    val depthCm = if (w.isSnow) daySnowCm else 0f
     MetricScaffold({}) {
         Spacer(Modifier.height(12.dp))
-        CondVisual(w.cond)
+        PrecipDisc(isSnow = w.isSnow, rateInPerDay = w.precipInPerDay, depthCm = depthCm,
+            windMph = windMphEq, windDirX = windDirX, manVisible = true,
+            imperial = w.imp(), tempC = tempCOf(w), modifier = Modifier.fillMaxWidth().height(280.dp))
         Text("${w.temp}${w.tU()}", fontSize = 108.sp, color = Gold, fontWeight = FontWeight.ExtraBold, modifier = Modifier.align(Alignment.CenterHorizontally))
         Text(w.desc, color = Gold, fontSize = 26.sp, fontWeight = FontWeight.Bold, modifier = Modifier.align(Alignment.CenterHorizontally))
         Spacer(Modifier.height(16.dp))

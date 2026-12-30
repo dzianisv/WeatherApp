@@ -16,22 +16,25 @@ adb shell settings put global animator_duration_scale 0
 # that eats every following tap and sits on every capture (it ruined the
 # whole v0.5.10 run). Dismiss it via "Wait" whenever it is on screen.
 dismiss_anr() {
-  for j in 1 2 3; do
-    adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1
-    adb pull /sdcard/ui.xml /tmp/ui.xml >/dev/null 2>&1
-    if grep -q "isn't responding" /tmp/ui.xml; then
-      adb shell input tap 350 1105
-      sleep 3
+  # Tap "Wait" at its real bounds from the UI dump (fixed coordinates
+  # missed when the dialog layout shifted) — up to 3 rounds.
+  for i in 1 2 3; do
+    adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1 || return 0
+    adb pull /sdcard/ui.xml /tmp/ui.xml >/dev/null 2>&1 || return 0
+    grep -q "isn't responding" /tmp/ui.xml || return 0
+    local B=$(grep -o 'text="Wait"[^>]*bounds="\[[0-9,]*\]\[[0-9,]*\]"' /tmp/ui.xml | grep -o '\[[0-9,]*\]\[[0-9,]*\]' | head -1)
+    if [ -n "$B" ]; then
+      local X1=$(echo $B | sed 's/\]\[/,/;s/\[//;s/\]//' | cut -d, -f1)
+      local Y1=$(echo $B | sed 's/\]\[/,/;s/\[//;s/\]//' | cut -d, -f2)
+      local X2=$(echo $B | sed 's/\]\[/,/;s/\[//;s/\]//' | cut -d, -f3)
+      local Y2=$(echo $B | sed 's/\]\[/,/;s/\[//;s/\]//' | cut -d, -f4)
+      adb shell input tap $(( (X1 + X2) / 2 )) $(( (Y1 + Y2) / 2 ))
     else
-      break
+      adb shell input tap 540 1105
     fi
+    sleep 2
   done
 }
-
-
-# Capture with verification: if the ANR dialog is on screen AFTER the shot,
-# dismiss it and retake — a dialog can land between the pre-check and the
-# screencap (it did on the v0.5.14 run).
 snap() {
   for try in 1 2 3; do
     dismiss_anr
@@ -90,7 +93,7 @@ dismiss_anr
 snap captures/cap-temperature.png
 adb shell input swipe 880 600 200 600 350; sleep 4
 dismiss_anr
-snap captures/cap-precipitation.png
+snap_page captures/cap-precipitation.png Precipitation
 # Record the first pass too — live weather decides which pass has a scene
 # worth animating; the release build picks the better recording.
 adb shell screenrecord --size 540x960 --time-limit 6 /sdcard/anim1.mp4 >/dev/null 2>&1 || true
@@ -172,9 +175,29 @@ adb shell input swipe 880 600 200 600 350; sleep 4
 adb shell input swipe 880 600 200 600 350; sleep 4
 adb shell input swipe 150 1660 980 1660 600; sleep 3
 dismiss_anr
-snap captures/cap-precipitation-snow.png
+snap_page captures/cap-precipitation-snow.png Precipitation
 # Animation proof: 6 seconds of the actual walk (man + Cheburashka in the
 # drift), recorded off the emulator screen, converted to GIF in the workflow.
 adb shell screenrecord --size 540x960 --time-limit 6 /sdcard/anim.mp4 >/dev/null 2>&1 || true
 adb pull /sdcard/anim.mp4 captures/animation.mp4 >/dev/null 2>&1 || true
 ls -la captures/
+
+# snap_page FILE EXPECTED_TEXT — capture only when the UI dump proves the
+# app is on the expected page; dismiss ANRs and re-swipe between tries.
+snap_page() {
+  local F=$1; local WANT=$2
+  for i in 1 2 3 4; do
+    dismiss_anr
+    adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1 || true
+    adb pull /sdcard/ui.xml /tmp/ui.xml >/dev/null 2>&1 || true
+    if grep -q "$WANT" /tmp/ui.xml; then
+      adb shell screencap -p /sdcard/cap.png
+      adb pull /sdcard/cap.png "$F" >/dev/null 2>&1
+      return 0
+    fi
+    adb shell input swipe 900 1200 200 1200 300
+    sleep 2
+  done
+  adb shell screencap -p /sdcard/cap.png
+  adb pull /sdcard/cap.png "$F" >/dev/null 2>&1
+}

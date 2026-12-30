@@ -337,11 +337,44 @@ object Api {
     }
 }
 
+// Cheburashka's outfit follows the temperature (Den, 2026-12-30): at or
+// below freezing the winter hat and coat, in warm weather sunglasses and
+// a cap, plain in between. Seasonal everywhere he appears.
+fun chebuOutfit(tempC: Double): Int = when {
+    tempC <= 0.0 -> R.drawable.chebu_winter
+    tempC >= 18.0 -> R.drawable.chebu_summer
+    else -> R.drawable.chebu_plain
+}
+
+fun tempCOf(w: Wx): Double = if (w.imp()) (w.temp - 32) * 5.0 / 9.0 else w.temp.toDouble()
+
+// Cheburashka lives at the top of the app on every screen (Den,
+// 2026-12-30), dressed for the current temperature, bobbing gently,
+// next to the always-visible current temperature.
+@Composable fun ChebuHeader(tempC: Double) {
+    var t by remember { mutableStateOf(0L) }
+    LaunchedEffect(Unit) { while (true) { withFrameMillis { t = it } } }
+    val ctx = LocalContext.current
+    val res = chebuOutfit(tempC)
+    val img = remember(res) {
+        android.graphics.BitmapFactory.decodeResource(ctx.resources, res).asImageBitmap()
+    }
+    val bob = sin(t * 0.0022f) * 3f
+    Canvas(Modifier.size(76.dp)) {
+        val h = size.height * 0.94f
+        val wdt = h * img.width.toFloat() / img.height.toFloat()
+        drawImage(img,
+            dstOffset = androidx.compose.ui.unit.IntOffset(((size.width - wdt) / 2f).roundToInt(), ((size.height - h) / 2f + bob).roundToInt()),
+            dstSize = androidx.compose.ui.unit.IntSize(wdt.roundToInt(), h.roundToInt()))
+    }
+}
+
 // The walker: 175 cm tall. In snow, the depth (accumulated snowfall, 10:1)
 // buries him to depth/175 of his height; the deeper it is, the slower and
 // harder he walks. In rain he walks the disc under the falling rain.
 @Composable fun PrecipDisc(isSnow: Boolean, rateInPerDay: Double, modifier: Modifier = Modifier, depthCm: Float = 0f,
-                           windMph: Float = 0f, windDirX: Float = 0f, manVisible: Boolean = false, imperial: Boolean = false) {
+                           windMph: Float = 0f, windDirX: Float = 0f, manVisible: Boolean = false, imperial: Boolean = false,
+                           tempC: Double = 10.0) {
     var t by remember { mutableStateOf(0L) }
     LaunchedEffect(Unit) { while (true) { withFrameMillis { t = it } } }
     val density = when { rateInPerDay <= 0.0 -> 0; rateInPerDay < 0.1 -> 12; rateInPerDay < 1.0 -> 30; else -> 60 }
@@ -359,6 +392,10 @@ object Api {
                R.drawable.chebu_w6, R.drawable.chebu_w7, R.drawable.chebu_w8).map {
             android.graphics.BitmapFactory.decodeResource(chebuCtx.resources, it).asImageBitmap()
         }
+    }
+    val outfitRes = chebuOutfit(tempC)
+    val chebuOutfitImg = remember(outfitRes) {
+        android.graphics.BitmapFactory.decodeResource(chebuCtx.resources, outfitRes).asImageBitmap()
     }
     Canvas(modifier.fillMaxWidth().height(300.dp)) {
         val cx = size.width / 2; val discY = size.height * 0.72f
@@ -392,19 +429,24 @@ object Api {
         // He rocks side to side, bobs on each step, leans into the depth
         // and the wind, and sinks to the true snow depth like the man did.
         fun drawChebuSprite() {
-            // A real walk cycle: 9 frames cut from the generated animation,
-            // cycled at a pace that slows as the drift deepens and the wind
-            // fights him. The frames carry the leg/arm motion; here he only
-            // leans — into the depth, and with/against the wind.
-            val head = max(0f, -push); val tail = max(0f, push)
-            val period = (900f + frac * 1900f) * (1f + head * 0.8f - tail * 0.25f)
-            val frameIdx = ((t / (period / 9f).toLong().coerceAtLeast(16L)) % 9L).toInt()
-            val img = chebuFrames[frameIdx]
+            // In snow or cold he WALKS the drift in the 9-frame cycle cut
+            // from the generated animation (Santa hat). In warm weather he
+            // stands in the scene in his seasonal outfit — sunglasses and
+            // cap, or plain — bobbing gently: a Santa hat in warm rain was
+            // the wrong season (Den, 2026-12-30).
+            val useWalk = isSnow || tempC <= 5.0
+            val img = if (useWalk) {
+                val head = max(0f, -push); val tail = max(0f, push)
+                val period = (900f + frac * 1900f) * (1f + head * 0.8f - tail * 0.25f)
+                val frameIdx = ((t / (period / 9f).toLong().coerceAtLeast(16L)) % 9L).toInt()
+                chebuFrames[frameIdx]
+            } else chebuOutfitImg
             val spriteH = manH
             val spriteW = spriteH * img.width.toFloat() / img.height.toFloat()
-            val lean = frac * 5f - push * 9f
+            val lean = if (useWalk) frac * 5f - push * 9f else 0f
+            val bob = if (useWalk) 0f else sin(t * 0.0022f) * 4f
             val left = cx - spriteW / 2f
-            val top = groundY - spriteH
+            val top = groundY - spriteH + bob
             with(drawContext.canvas) {
                 save()
                 translate(cx, groundY)
@@ -656,8 +698,17 @@ class MainActivity : ComponentActivity() {
     var dayIdx by remember { mutableStateOf(0) }
     val pager = rememberPagerState(pageCount = { 5 })
     Column(Modifier.fillMaxSize().background(Bg).statusBarsPadding()) {
-        Row(Modifier.fillMaxWidth().padding(16.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-            Text(if (isGps) "GPS · ${w.place}" else w.place, color = Color.White, fontSize = 15.sp, modifier = Modifier.clickable { saveGps(); loadFromGps() })
+        // The top band (Den, 2026-12-30): Cheburashka on every screen,
+        // dressed for the temperature, and the current temperature always
+        // visible — the pages below swipe, he stays.
+        Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            ChebuHeader(tempCOf(w))
+            Spacer(Modifier.width(10.dp))
+            Column(Modifier.weight(1f)) {
+                Text("${w.temp}${w.tU()}", color = Gold, fontSize = 34.sp, fontWeight = FontWeight.ExtraBold)
+                Text(w.desc, color = Color.White, fontSize = 13.sp)
+                Text(if (isGps) "GPS · ${w.place}" else w.place, color = Grey, fontSize = 12.sp, modifier = Modifier.clickable { saveGps(); loadFromGps() })
+            }
             Text("Search city", color = Gold, fontSize = 15.sp, modifier = Modifier.clickable { showSearch = true })
         }
         UnitsToggle(units) { onUnitsChange(it) }
@@ -768,7 +819,7 @@ class MainActivity : ComponentActivity() {
     val manVisible = if (week) depthCm >= 1f || (!snow && rate > 0.0)
                      else daySnowCm >= 1f || depthCm >= 1f || dayRain
     MetricScaffold({}) {
-        PrecipDisc(isSnow = snow, rateInPerDay = rate, depthCm = depthCm, windMph = windMphEq, windDirX = windDirX, manVisible = manVisible, imperial = w.imp())
+        PrecipDisc(isSnow = snow, rateInPerDay = rate, depthCm = depthCm, windMph = windMphEq, windDirX = windDirX, manVisible = manVisible, imperial = w.imp(), tempC = tempCOf(w))
         Text("Precipitation", color = Gold, fontSize = 24.sp, fontWeight = FontWeight.Bold)
         Spacer(Modifier.height(8.dp))
         PanelRow("RATE", if (w.imp()) String.format("%.2f IN/DAY", rate) else String.format("%.1f MM/DAY", rate), highlight = true)

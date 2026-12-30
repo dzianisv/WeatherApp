@@ -13,8 +13,6 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.pager.HorizontalPager
-import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -559,12 +557,11 @@ fun snowLevel(cm: Float): String = when {
     }
 }
 
-@Composable fun MetricScaffold(onSearch: () -> Unit, scroll: Boolean = false, content: @Composable ColumnScope.() -> Unit) {
-    // Tall pages (Temperature, Air) scroll vertically: their panel +
-    // graph + scrubber never fit a short screen, and the tail was
-    // silently clipped (found on the v0.5.27 Air capture, 2026-12-30).
-    val mod = if (scroll) Modifier.verticalScroll(rememberScrollState()) else Modifier
-    Column(Modifier.fillMaxSize().background(Bg).statusBarsPadding().padding(20.dp).then(mod)) { content() }
+@Composable fun MetricScaffold(onSearch: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
+    // A section of the single scrolling screen (Den, 2026-12-30: all
+    // screens consolidated into one). The outer column in AppRoot owns
+    // the padding and the scroll; a section is just its content.
+    Column(Modifier.fillMaxWidth()) { content() }
 }
 
 // Simple condition visual for the Overview (drawn, not an emoji glyph).
@@ -707,11 +704,15 @@ class MainActivity : ComponentActivity() {
 
     var week by remember { mutableStateOf(true) }
     var dayIdx by remember { mutableStateOf(0) }
-    val pager = rememberPagerState(pageCount = { 5 })
+    // One screen (Den, 2026-12-30): the five pages are sections of a
+    // single vertically scrolling column under the pinned header — the
+    // iOS Weather pattern. No pager, no dots.
+    val scrollState = rememberScrollState()
+    val scope = rememberCoroutineScope()
     Column(Modifier.fillMaxSize().background(Bg).statusBarsPadding()) {
-        // The top band: the current temperature always visible on every
-        // screen — the pages below swipe, it stays. (Cheburashka himself
-        // lives in the animated scene in the center of the main screen,
+        // The top band: the current temperature always visible — the
+        // sections below scroll, it stays. (Cheburashka himself lives
+        // in the animated scene in the center of the Overview section,
         // Den, 2026-12-30 — not as a small corner sprite.)
         Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
@@ -722,21 +723,24 @@ class MainActivity : ComponentActivity() {
             Text("Search city", color = Gold, fontSize = 15.sp, modifier = Modifier.clickable { showSearch = true })
         }
         UnitsToggle(units) { onUnitsChange(it) }
-        HorizontalPager(state = pager, modifier = Modifier.weight(1f)) { page ->
-            when (page) {
-                0 -> OverviewPage(w)
-                1 -> TempPage(w, week, dayIdx, { week = it }, { dayIdx = it }, hourIdx, { hourIdx = it })
-                2 -> PrecipPage(w, week, dayIdx, { week = it }, { dayIdx = it }, hourIdx, { hourIdx = it })
-                3 -> AirPage(w, week, dayIdx, { week = it }, { dayIdx = it })
-                else -> SkiPage(skiData, units, onRetry = { skiData = null; skiNonce++ }) { r -> isGps = false; saveCity(r.lat, r.lon, r.name); loadLatLon(r.lat, r.lon, r.name) }
+        Column(Modifier.weight(1f).verticalScroll(scrollState).padding(horizontal = 20.dp)) {
+            OverviewPage(w)
+            Spacer(Modifier.height(34.dp))
+            TempPage(w, week, dayIdx, { week = it }, { dayIdx = it }, hourIdx, { hourIdx = it })
+            Spacer(Modifier.height(34.dp))
+            PrecipPage(w, week, dayIdx, { week = it }, { dayIdx = it }, hourIdx, { hourIdx = it })
+            Spacer(Modifier.height(34.dp))
+            AirPage(w, week, dayIdx, { week = it }, { dayIdx = it })
+            Spacer(Modifier.height(34.dp))
+            SkiPage(skiData, units, onRetry = { skiData = null; skiNonce++ }) { r ->
+                isGps = false; saveCity(r.lat, r.lon, r.name); loadLatLon(r.lat, r.lon, r.name)
+                scope.launch { scrollState.scrollTo(0) }
             }
-        }
-        Row(Modifier.fillMaxWidth().padding(10.dp), horizontalArrangement = Arrangement.Center) {
-            repeat(5) { i -> Text(if (i == pager.currentPage) "●" else "○", color = Gold, modifier = Modifier.padding(horizontal = 4.dp)) }
+            Spacer(Modifier.height(20.dp))
         }
         Text("Live data · OpenWeatherMap", color = Grey, fontSize = 11.sp, modifier = Modifier.align(Alignment.CenterHorizontally).padding(bottom = 8.dp))
-        LaunchedEffect(pager.currentPage, skiNonce) {
-            if (pager.currentPage == 4 && skiData == null) {
+        LaunchedEffect(skiNonce) {
+            if (skiData == null) {
                 val u = units
                 skiData = try {
                     RESORTS.map { r -> async { r to Api.load(r.lat, r.lon, r.name, u) } }.awaitAll()
@@ -782,7 +786,7 @@ class MainActivity : ComponentActivity() {
     val d = w.days.getOrNull(dayIdx)
     val slot = w.hours.getOrNull(hourIdx)
     val big = when { week && d != null -> d.high; !week && slot != null -> slot.temp; else -> w.temp }
-    MetricScaffold({}, scroll = true) {
+    MetricScaffold({}) {
         ChebuFigure(tempCOf(w), raining = !w.isSnow && w.precipInPerDay > 0.0, height = 112.dp)
         Text("$big${w.tU()}", fontSize = 120.sp, color = Gold, fontWeight = FontWeight.ExtraBold,
             modifier = Modifier.align(Alignment.CenterHorizontally))
@@ -859,7 +863,7 @@ class MainActivity : ComponentActivity() {
 }
 
 @Composable fun AirPage(w: Wx, week: Boolean, dayIdx: Int, onWeek: (Boolean) -> Unit, onDay: (Int) -> Unit) {
-    MetricScaffold({}, scroll = true) {
+    MetricScaffold({}) {
         ChebuFigure(tempCOf(w), raining = !w.isSnow && w.precipInPerDay > 0.0, height = 92.dp)
         WindVane(w.windMph, when (w.windDir) { "N" -> 270f; "NE" -> 315f; "E" -> 0f; "SE" -> 45f; "S" -> 90f; "SW" -> 135f; "W" -> 180f; else -> 225f })
         Text("Air", color = Gold, fontSize = 24.sp, fontWeight = FontWeight.Bold)
@@ -879,7 +883,7 @@ class MainActivity : ComponentActivity() {
 }
 
 @Composable fun SkiPage(data: List<Pair<Resort, Wx>>?, units: String, onRetry: () -> Unit = {}, onOpen: (Resort) -> Unit) {
-    Column(Modifier.fillMaxSize().background(Bg).statusBarsPadding().padding(20.dp)) {
+    Column(Modifier.fillMaxWidth()) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text("Ski Pack", color = Gold, fontSize = 24.sp, fontWeight = FontWeight.Bold)
@@ -889,9 +893,9 @@ class MainActivity : ComponentActivity() {
         }
         Spacer(Modifier.height(14.dp))
         if (data == null) {
-            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator(color = Gold) }
+            Box(Modifier.fillMaxWidth().height(220.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator(color = Gold) }
         } else if (data.isEmpty()) {
-            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+            Box(Modifier.fillMaxWidth().height(220.dp), contentAlignment = Alignment.Center) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     Text("Couldn't load resorts.", color = Color.White)
                     Button(onClick = onRetry, modifier = Modifier.padding(top = 12.dp),
@@ -899,7 +903,7 @@ class MainActivity : ComponentActivity() {
                 }
             }
         } else {
-            Column(Modifier.verticalScroll(rememberScrollState())) {
+            Column {
                 for ((r, w) in data) {
                     Column(Modifier.fillMaxWidth().clickable { onOpen(r) }.padding(vertical = 10.dp)) {
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {

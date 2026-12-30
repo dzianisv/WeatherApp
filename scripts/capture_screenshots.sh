@@ -2,7 +2,9 @@
 # Real-capture pipeline for store cards (app-builder §11: real captures only).
 # Runs inside the emulator step of screenshots.yml. Seeds the app with a
 # fixed city (Truckee — Den's test location) so no GPS/permission flow is
-# involved, opens every pager page, and screencaps each one.
+# involved, and screencaps each section of the single scrolling screen
+# (v0.5.30+: no pager — sections are framed by scrolling their title
+# into view).
 set -ux
 mkdir -p captures
 
@@ -46,20 +48,31 @@ snap() {
   dismiss_anr
 }
 
-# snap_page FILE EXPECTED_TEXT — capture only when the UI dump proves the
-# app is on the expected page; dismiss ANRs and re-swipe between tries.
-snap_page() {
+# snap_section FILE TITLE — scroll the single screen down until the
+# section whose title text is TITLE is framed near the top, then capture.
+# The dump only lists visible nodes, so a title hit means it is on screen;
+# if it sits low, one measured drag lifts it to y~350 before the shot.
+section_y() {
+  grep -o "text=\"$1\"[^>]*bounds=\"\[[0-9,]*\]\[[0-9,]*\]\"" /tmp/ui.xml | grep -o '\[[0-9,]*\]\[[0-9,]*\]' | head -1 | sed 's/\]\[/,/;s/\[//;s/\]//' | cut -d, -f2
+}
+snap_section() {
   local F=$1; local WANT=$2
-  for i in 1 2 3 4; do
+  for i in 1 2 3 4 5 6 7 8; do
     dismiss_anr
     adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1 || true
     adb pull /sdcard/ui.xml /tmp/ui.xml >/dev/null 2>&1 || true
-    if grep -q "$WANT" /tmp/ui.xml; then
+    local Y=$(section_y "$WANT")
+    if [ -n "$Y" ]; then
+      if [ "$Y" -gt 500 ]; then
+        local D=$((Y - 350)); [ "$D" -gt 1100 ] && D=1100
+        adb shell input swipe 540 1400 540 $((1400 - D)) 300
+        sleep 2
+      fi
       adb shell screencap -p /sdcard/cap.png
       adb pull /sdcard/cap.png "$F" >/dev/null 2>&1
       return 0
     fi
-    adb shell input swipe 900 1200 200 1200 300
+    adb shell input swipe 540 1500 540 620 300
     sleep 2
   done
   adb shell screencap -p /sdcard/cap.png
@@ -106,28 +119,20 @@ sleep 4
 dismiss_anr
 snap captures/cap-overview.png
 
-# Pager order: 0 Overview, 1 Temperature, 2 Precipitation, 3 Air, 4 Ski Pack.
-# Swipes start high (y=600) so the precipitation slider is never grabbed.
-adb shell input swipe 880 600 200 600 350; sleep 4
-dismiss_anr
-snap captures/cap-temperature.png
-adb shell input swipe 880 600 200 600 350; sleep 4
-dismiss_anr
-snap_page captures/cap-precipitation.png Precipitation
-# Record the first pass too — live weather decides which pass has a scene
-# worth animating; the release build picks the better recording.
+# The Overview section carries the animated scene — record it here.
+# Live weather decides which pass has a scene worth animating; the
+# release build picks the better recording.
 adb shell screenrecord --size 540x960 --time-limit 6 /sdcard/anim1.mp4 >/dev/null 2>&1 || true
 adb pull /sdcard/anim1.mp4 captures/animation1.mp4 >/dev/null 2>&1 || true
-adb shell input swipe 880 600 200 600 350; sleep 4
-dismiss_anr
-snap captures/cap-air.png
-adb shell input swipe 880 600 200 600 350; sleep 14
-dismiss_anr
-snap captures/cap-ski.png
 
-# Back to page 0, then open Search via its real UI bounds.
-for i in 1 2 3 4; do adb shell input swipe 200 600 880 600 350; sleep 1; done
-sleep 2
+# Sections in order: Temperature, Precipitation, Air, Ski Pack.
+snap_section captures/cap-temperature.png Temperature
+snap_section captures/cap-precipitation.png Precipitation
+snap_section captures/cap-air.png Air
+sleep 8
+snap_section captures/cap-ski.png "Ski Pack"
+
+# The header stays pinned above the scroll — Search opens from anywhere.
 adb shell uiautomator dump /sdcard/ui.xml
 adb pull /sdcard/ui.xml /tmp/ui.xml
 python3 - <<'PY'
@@ -191,14 +196,11 @@ for i in 1 2 3 4; do
   fi
 done
 sleep 4
-adb shell input swipe 880 600 200 600 350; sleep 4
-adb shell input swipe 880 600 200 600 350; sleep 4
-adb shell input swipe 150 1660 980 1660 600; sleep 3
-dismiss_anr
-snap_page captures/cap-precipitation-snow.png Precipitation
-# Animation proof: 6 seconds of the actual walk (man + Cheburashka in the
-# drift), recorded off the emulator screen, converted to GIF in the workflow.
+# Animation proof: 6 seconds of the Overview scene (Cheburashka walking
+# the drift), recorded at the top of the screen.
 adb shell screenrecord --size 540x960 --time-limit 6 /sdcard/anim.mp4 >/dev/null 2>&1 || true
 adb pull /sdcard/anim.mp4 captures/animation.mp4 >/dev/null 2>&1 || true
+dismiss_anr
+snap_section captures/cap-precipitation-snow.png Precipitation
 ls -la captures/
 

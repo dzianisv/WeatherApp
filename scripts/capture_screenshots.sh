@@ -18,21 +18,29 @@ adb shell settings put global animator_duration_scale 0
 # that eats every following tap and sits on every capture (it ruined the
 # whole v0.5.10 run). Dismiss it via "Wait" whenever it is on screen.
 dismiss_anr() {
-  # Tap "Wait" at its real bounds from the UI dump (fixed coordinates
-  # missed when the dialog layout shifted) — up to 3 rounds.
+  # Tap "Wait" — up to 3 rounds with different strategies, because the
+  # parsed bounds center missed the button in the v0.5.31 run (the tap
+  # landed just below the row and every capture kept the dialog):
+  # round 1 = parsed bounds center, round 2 = the row's usual spot,
+  # round 3 = BACK, which dismisses an ANR dialog like Wait does.
   for i in 1 2 3; do
     adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1 || return 0
     adb pull /sdcard/ui.xml /tmp/ui.xml >/dev/null 2>&1 || return 0
     grep -q "isn't responding" /tmp/ui.xml || return 0
-    local B=$(grep -o 'text="Wait"[^>]*bounds="\[[0-9,]*\]\[[0-9,]*\]"' /tmp/ui.xml | grep -o '\[[0-9,]*\]\[[0-9,]*\]' | head -1)
-    if [ -n "$B" ]; then
-      local X1=$(echo $B | sed 's/\]\[/,/;s/\[//;s/\]//' | cut -d, -f1)
-      local Y1=$(echo $B | sed 's/\]\[/,/;s/\[//;s/\]//' | cut -d, -f2)
-      local X2=$(echo $B | sed 's/\]\[/,/;s/\[//;s/\]//' | cut -d, -f3)
-      local Y2=$(echo $B | sed 's/\]\[/,/;s/\[//;s/\]//' | cut -d, -f4)
-      adb shell input tap $(( (X1 + X2) / 2 )) $(( (Y1 + Y2) / 2 ))
+    if [ "$i" = "3" ]; then
+      adb shell input keyevent 4
+    elif [ "$i" = "2" ]; then
+      adb shell input tap 540 1045
     else
-      adb shell input tap 540 1105
+      local B=$(grep -o 'text="Wait"[^>]*bounds="\[[0-9,]*\]\[[0-9,]*\]"' /tmp/ui.xml | grep -o '\[[0-9,]*\]\[[0-9,]*\]' | head -1)
+      if [ -n "$B" ]; then
+        local X1=$(echo $B | sed 's/\]\[/,/;s/\[//;s/\]//' | cut -d, -f1)
+        local Y1=$(echo $B | sed 's/\]\[/,/;s/\[//;s/\]//' | cut -d, -f2)
+        local X2=$(echo $B | sed 's/\]\[/,/;s/\[//;s/\]//' | cut -d, -f3)
+        adb shell input tap $(( (X1 + X2) / 2 )) $(( Y1 + 25 ))
+      else
+        adb shell input tap 540 1045
+      fi
     fi
     sleep 2
   done

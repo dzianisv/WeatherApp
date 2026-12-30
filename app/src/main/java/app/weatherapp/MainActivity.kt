@@ -274,7 +274,10 @@ object Api {
     }
 }
 
-@Composable fun PrecipDisc(isSnow: Boolean, rateInPerDay: Double, modifier: Modifier = Modifier, accum: Float = 0f) {
+// The snowdrift man: 175 cm tall. Snow depth (from accumulated snowfall, 10:1)
+// buries him to depth/175 of his height; the deeper it is, the slower and
+// harder he walks. Drawn only when there is a drift (>= 1 cm).
+@Composable fun PrecipDisc(isSnow: Boolean, rateInPerDay: Double, modifier: Modifier = Modifier, depthCm: Float = 0f) {
     var t by remember { mutableStateOf(0L) }
     LaunchedEffect(Unit) { while (true) { withFrameMillis { t = it } } }
     val density = when { rateInPerDay <= 0.0 -> 0; rateInPerDay < 0.1 -> 12; rateInPerDay < 1.0 -> 30; else -> 60 }
@@ -291,16 +294,58 @@ object Api {
                 else drawRoundRect(Color(0xFF6FC1FF), topLeft = Offset(x, y), size = androidx.compose.ui.geometry.Size(6f, 26f), cornerRadius = androidx.compose.ui.geometry.CornerRadius(3f))
             }
         }
+        // Snow geometry: the man's feet rest on the disc ground; the snow
+        // surface rises toward his head as depth grows (capped at the neck).
+        val manH = size.height * 0.50f
+        val groundY = discY - 16f
+        val frac = (depthCm / 175f).coerceIn(0f, 0.88f)
+        val snowTopY = groundY - frac * manH
+        val showMan = isSnow && depthCm >= 1f
+        fun drawMan() {
+            val period = 620f + frac * 1500f
+            val phase = (t % period.toLong()) / period * 2f * Math.PI.toFloat()
+            val bob = sin(phase * 2) * manH * 0.012f
+            val lean = frac * manH * 0.06f
+            val hip = Offset(cx + lean * 0.4f, groundY - manH * 0.50f + bob)
+            val shoulder = Offset(cx + lean, groundY - manH * 0.78f + bob)
+            val legW = manH * 0.045f; val bodyW = manH * 0.055f
+            for (s in listOf(0f, Math.PI.toFloat())) {
+                val swing = sin(phase + s) * manH * (0.15f - frac * 0.06f)
+                val lift = max(0f, sin(phase + s)) * manH * (0.02f + frac * 0.09f)
+                drawLine(Gold, hip, Offset(cx + swing, groundY - lift), strokeWidth = legW, cap = androidx.compose.ui.graphics.StrokeCap.Round)
+            }
+            drawLine(Gold, hip, shoulder, strokeWidth = bodyW, cap = androidx.compose.ui.graphics.StrokeCap.Round)
+            for (s in listOf(0f, Math.PI.toFloat())) {
+                val swing = sin(phase + s + Math.PI.toFloat()) * manH * 0.10f
+                drawLine(Gold, shoulder, Offset(shoulder.x + swing, shoulder.y + manH * 0.20f), strokeWidth = legW, cap = androidx.compose.ui.graphics.StrokeCap.Round)
+            }
+            val headR = manH * 0.085f
+            val head = Offset(shoulder.x, shoulder.y - headR * 1.6f)
+            drawCircle(Gold, radius = headR, center = head)
+            drawArc(Color(0xFFE23C3C), startAngle = 180f, sweepAngle = 180f, useCenter = false,
+                topLeft = Offset(head.x - headR, head.y - headR), size = androidx.compose.ui.geometry.Size(headR * 2, headR * 2),
+                style = Stroke(width = manH * 0.03f))
+        }
+        if (showMan) drawMan()
         // floating disc: cap + dark underside (no card box, as in the reference)
         val capColor = if (isSnow || rateInPerDay <= 0.0) Color.White else Blue
-        val capH = if (isSnow) 32f + accum.coerceIn(0f, 1f) * 110f else 32f
+        val capH = if (isSnow) 2f * (discY - snowTopY) else 32f
         drawOval(capColor, topLeft = Offset(cx - size.width * 0.38f, discY - capH / 2), size = androidx.compose.ui.geometry.Size(size.width * 0.76f, capH))
+        // Redraw the man clipped above the snow line, so no limb pokes through the drift.
+        if (showMan) with(drawContext.canvas) {
+            save(); clipRect(0f, 0f, size.width, snowTopY); drawMan(); restore()
+        }
         val under = Path().apply {
             moveTo(cx - size.width * 0.38f, discY + 4); lineTo(cx + size.width * 0.38f, discY + 4)
             lineTo(cx + size.width * 0.16f, discY + 64); lineTo(cx, discY + 44); lineTo(cx - size.width * 0.12f, discY + 70); close()
         }
         drawPath(under, Color(0xFF0C0C0E))
     }
+}
+
+fun snowLevel(cm: Float): String = when {
+    cm < 15f -> "ANKLE"; cm < 55f -> "KNEE"; cm < 80f -> "THIGH"
+    cm < 100f -> "HIPS"; cm < 120f -> "WAIST"; cm < 145f -> "CHEST"; else -> "NECK"
 }
 
 @Composable fun WindVane(windMph: Int, dirDeg: Float) {
@@ -558,26 +603,32 @@ class MainActivity : ComponentActivity() {
                            hourIdx: Int, onHour: (Int) -> Unit) {
     val d = w.days.getOrNull(dayIdx)
     val slot = w.hours.getOrNull(hourIdx)
-    val rate: Double; val snow: Boolean; val pop: Int; val accum: Float
+    val rate: Double; val snow: Boolean; val pop: Int
+    // Absolute snow depth on the ground (10:1 from accumulated snow precip):
+    // imperial precip is inches of water -> depth in inches x10; metric precip
+    // is mm of water -> depth in cm equals the mm figure.
+    val depthCm: Float
     if (week && d != null) {
         rate = d.precipInPerDay; snow = d.isSnow; pop = d.popPct
-        val maxDay = w.days.maxOfOrNull { it.precipInPerDay } ?: 0.0
-        accum = if (snow && maxDay > 0) (d.precipInPerDay / maxDay).toFloat() else 0f
+        depthCm = if (d.isSnow) (if (w.imp()) d.precipInPerDay * 25.4 else d.precipInPerDay).toFloat() else 0f
     } else if (slot != null) {
         rate = slot.precip * 8; snow = slot.isSnow; pop = slot.popPct
-        val total = w.hours.sumOf { it.precip }
-        val upto = w.hours.take(hourIdx + 1).sumOf { it.precip }
-        accum = if (snow && total > 0) (upto / total).toFloat() else 0f
+        val upto = w.hours.take(hourIdx + 1).filter { it.isSnow }.sumOf { it.precip }
+        depthCm = (if (w.imp()) upto * 25.4 else upto).toFloat()
     } else {
-        rate = w.precipInPerDay; snow = w.isSnow; pop = w.popPct; accum = 0f
+        rate = w.precipInPerDay; snow = w.isSnow; pop = w.popPct
+        depthCm = if (w.isSnow) (if (w.imp()) w.precipInPerDay * 25.4 else w.precipInPerDay).toFloat() else 0f
     }
     MetricScaffold({}) {
-        PrecipDisc(isSnow = snow, rateInPerDay = rate, accum = accum)
+        PrecipDisc(isSnow = snow, rateInPerDay = rate, depthCm = depthCm)
         Text("Precipitation", color = Gold, fontSize = 24.sp, fontWeight = FontWeight.Bold)
         Spacer(Modifier.height(8.dp))
         PanelRow("RATE", if (w.imp()) String.format("%.2f IN/DAY", rate) else String.format("%.1f MM/DAY", rate), highlight = true)
         PanelRow("CHANCE", "$pop%")
         PanelRow("TYPE", if (snow) "SNOW" else if (rate > 0) "RAIN" else "NONE")
+        if (depthCm >= 1f) PanelRow("SNOW DEPTH",
+            if (w.imp()) String.format("%.0f IN · %s", depthCm / 2.54f, snowLevel(depthCm))
+            else String.format("%.0f CM · %s", depthCm, snowLevel(depthCm)))
         Spacer(Modifier.height(12.dp))
         if (week) WeekGraph(w.days.map { it.precipInPerDay }, if (w.imp()) "IN" else "MM", filled = true, labels = w.days.map { it.label })
         else WeekGraph(w.hours.map { it.precip }, if (w.imp()) "IN" else "MM", filled = true, labels = w.hours.map { "%02d:00".format(it.hour) })

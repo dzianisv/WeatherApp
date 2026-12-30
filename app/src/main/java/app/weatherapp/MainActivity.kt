@@ -277,21 +277,31 @@ object Api {
 // The snowdrift man: 175 cm tall. Snow depth (from accumulated snowfall, 10:1)
 // buries him to depth/175 of his height; the deeper it is, the slower and
 // harder he walks. Drawn only when there is a drift (>= 1 cm).
-@Composable fun PrecipDisc(isSnow: Boolean, rateInPerDay: Double, modifier: Modifier = Modifier, depthCm: Float = 0f) {
+@Composable fun PrecipDisc(isSnow: Boolean, rateInPerDay: Double, modifier: Modifier = Modifier, depthCm: Float = 0f,
+                           windMph: Float = 0f, windDirX: Float = 0f) {
     var t by remember { mutableStateOf(0L) }
     LaunchedEffect(Unit) { while (true) { withFrameMillis { t = it } } }
     val density = when { rateInPerDay <= 0.0 -> 0; rateInPerDay < 0.1 -> 12; rateInPerDay < 1.0 -> 30; else -> 60 }
     val speed = when { rateInPerDay < 0.1 -> 0.05f; rateInPerDay < 1.0 -> 0.12f; else -> 0.25f }
+    // Wind, physically: strength 0..1 (40 mph = storm) x direction along the
+    // screen axis. Gusts pulse slowly; precipitation slants with it and the
+    // man is pushed by it.
+    val windF = (windMph / 40f).coerceIn(0f, 1f)
+    val gust = 0.6f + 0.4f * (0.5f + 0.5f * sin(t * 0.0011f) * sin(t * 0.00037f + 1.7f))
+    val push = windDirX * windF * gust
     Canvas(modifier.fillMaxWidth().height(300.dp)) {
         val cx = size.width / 2; val discY = size.height * 0.72f
         if (density > 0) {
             for (i in 0 until density) {
                 val seed = (i * 2654435761L)
-                val x = ((seed ushr 8) % 1000) / 1000f * size.width
+                val bx = ((seed ushr 8) % 1000) / 1000f * size.width
                 val fall = (((t / 16) * speed) + (seed % 500)) % 500 / 500f
                 val y = fall * discY
-                if (isSnow) drawCircle(Color(0xFFBFE3FF), radius = 5f + (seed % 5), center = Offset(x, y))
-                else drawRoundRect(Color(0xFF6FC1FF), topLeft = Offset(x, y), size = androidx.compose.ui.geometry.Size(6f, 26f), cornerRadius = androidx.compose.ui.geometry.CornerRadius(3f))
+                val x = bx + fall * push * size.width * 0.30f
+                if (isSnow) drawCircle(Color(0xFFBFE3FF), radius = 5f + (seed % 5),
+                    center = Offset(x + sin(t * 0.002f + seed % 7) * 4f, y))
+                else drawLine(Color(0xFF6FC1FF), Offset(x, y), Offset(x + push * 34f, y + 30f),
+                    strokeWidth = 6f, cap = androidx.compose.ui.graphics.StrokeCap.Round)
             }
         }
         // Snow geometry: the man's feet rest on the disc ground; the snow
@@ -302,29 +312,42 @@ object Api {
         val snowTopY = groundY - frac * manH
         val showMan = isSnow && depthCm >= 1f
         fun drawMan() {
-            val period = 620f + frac * 1500f
+            // He walks +x (east). push < 0 = headwind: he leans into it, steps
+            // shorter and slower. push > 0 = tailwind: blown along, longer
+            // strides, leans back, stumbles a little on gusts.
+            val head = max(0f, -push); val tail = max(0f, push)
+            val period = (620f + frac * 1500f) * (1f + head * 0.9f - tail * 0.35f)
             val phase = (t % period.toLong()) / period * 2f * Math.PI.toFloat()
-            val bob = sin(phase * 2) * manH * 0.012f
-            val lean = frac * manH * 0.06f
+            val bob = sin(phase * 2) * manH * 0.012f + tail * gust * manH * 0.008f
+            val lean = frac * manH * 0.06f - push * manH * 0.11f
             val hip = Offset(cx + lean * 0.4f, groundY - manH * 0.50f + bob)
             val shoulder = Offset(cx + lean, groundY - manH * 0.78f + bob)
             val legW = manH * 0.045f; val bodyW = manH * 0.055f
+            val stride = manH * (0.15f - frac * 0.06f) * (1f - head * 0.4f + tail * 0.3f)
             for (s in listOf(0f, Math.PI.toFloat())) {
-                val swing = sin(phase + s) * manH * (0.15f - frac * 0.06f)
+                val swing = sin(phase + s) * stride
                 val lift = max(0f, sin(phase + s)) * manH * (0.02f + frac * 0.09f)
                 drawLine(Gold, hip, Offset(cx + swing, groundY - lift), strokeWidth = legW, cap = androidx.compose.ui.graphics.StrokeCap.Round)
             }
             drawLine(Gold, hip, shoulder, strokeWidth = bodyW, cap = androidx.compose.ui.graphics.StrokeCap.Round)
             for (s in listOf(0f, Math.PI.toFloat())) {
-                val swing = sin(phase + s + Math.PI.toFloat()) * manH * 0.10f
+                val swing = sin(phase + s + Math.PI.toFloat()) * manH * 0.10f * (1f + head * 0.5f)
                 drawLine(Gold, shoulder, Offset(shoulder.x + swing, shoulder.y + manH * 0.20f), strokeWidth = legW, cap = androidx.compose.ui.graphics.StrokeCap.Round)
             }
             val headR = manH * 0.085f
-            val head = Offset(shoulder.x, shoulder.y - headR * 1.6f)
-            drawCircle(Gold, radius = headR, center = head)
+            val headC = Offset(shoulder.x, shoulder.y - headR * 1.6f)
+            drawCircle(Gold, radius = headR, center = headC)
             drawArc(Color(0xFFE23C3C), startAngle = 180f, sweepAngle = 180f, useCenter = false,
-                topLeft = Offset(head.x - headR, head.y - headR), size = androidx.compose.ui.geometry.Size(headR * 2, headR * 2),
+                topLeft = Offset(headC.x - headR, headC.y - headR), size = androidx.compose.ui.geometry.Size(headR * 2, headR * 2),
                 style = Stroke(width = manH * 0.03f))
+            // Scarf streams downwind from the neck, waving with the gusts.
+            if (windF > 0.04f) {
+                val neck = Offset(shoulder.x, shoulder.y + manH * 0.02f)
+                val mid = Offset(neck.x + push * manH * 0.13f, neck.y + manH * 0.03f + sin(t * 0.006f) * manH * 0.012f)
+                val tip = Offset(neck.x + push * manH * 0.26f, neck.y + manH * 0.015f + sin(t * 0.006f + 1.2f) * manH * 0.025f * gust)
+                drawLine(Color(0xFFE23C3C), neck, mid, strokeWidth = manH * 0.028f, cap = androidx.compose.ui.graphics.StrokeCap.Round)
+                drawLine(Color(0xFFE23C3C), mid, tip, strokeWidth = manH * 0.022f, cap = androidx.compose.ui.graphics.StrokeCap.Round)
+            }
         }
         if (showMan) drawMan()
         // floating disc: cap + dark underside (no card box, as in the reference)
@@ -619,8 +642,14 @@ class MainActivity : ComponentActivity() {
         rate = w.precipInPerDay; snow = w.isSnow; pop = w.popPct
         depthCm = if (w.isSnow) (if (w.imp()) w.precipInPerDay * 25.4 else w.precipInPerDay).toFloat() else 0f
     }
+    // Wind for the scene: speed normalized to mph, and the x-component of the
+    // direction the wind blows TOWARD (he walks east, +x). FROM-direction
+    // table matches the Air page vane.
+    val windMphEq = if (w.imp()) w.windMph.toFloat() else w.windMph / 1.609f
+    val dirDeg = when (w.windDir) { "N" -> 270f; "NE" -> 315f; "E" -> 0f; "SE" -> 45f; "S" -> 90f; "SW" -> 135f; "W" -> 180f; else -> 225f }
+    val windDirX = -cos(Math.toRadians(dirDeg.toDouble())).toFloat()
     MetricScaffold({}) {
-        PrecipDisc(isSnow = snow, rateInPerDay = rate, depthCm = depthCm)
+        PrecipDisc(isSnow = snow, rateInPerDay = rate, depthCm = depthCm, windMph = windMphEq, windDirX = windDirX)
         Text("Precipitation", color = Gold, fontSize = 24.sp, fontWeight = FontWeight.Bold)
         Spacer(Modifier.height(8.dp))
         PanelRow("RATE", if (w.imp()) String.format("%.2f IN/DAY", rate) else String.format("%.1f MM/DAY", rate), highlight = true)

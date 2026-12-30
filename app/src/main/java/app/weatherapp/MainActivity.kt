@@ -449,7 +449,7 @@ object Api {
                     val y = groundY - manH * (inch * 2.54f / 175f)
                     val len = if (inch % 12 == 0) 20f else 11f
                     drawLine(grey, Offset(rulerX - len, y), Offset(rulerX, y), strokeWidth = 3f)
-                    if (inch % 12 == 0) drawContext.canvas.nativeCanvas.drawText("$inch", rulerX - 28f, y + 8f, paint)
+                    if (inch % 12 == 0 && inch < 72) drawContext.canvas.nativeCanvas.drawText("$inch", rulerX - 28f, y + 8f, paint)
                 }
                 drawContext.canvas.nativeCanvas.drawText("IN", rulerX - 28f, topY - 12f, paint)
             } else {
@@ -457,7 +457,7 @@ object Api {
                     val y = groundY - manH * (cm / 175f)
                     val len = if (cm % 50 == 0) 20f else 11f
                     drawLine(grey, Offset(rulerX - len, y), Offset(rulerX, y), strokeWidth = 3f)
-                    if (cm % 50 == 0) drawContext.canvas.nativeCanvas.drawText("$cm", rulerX - 28f, y + 8f, paint)
+                    if (cm % 50 == 0 && cm < 175) drawContext.canvas.nativeCanvas.drawText("$cm", rulerX - 28f, y + 8f, paint)
                 }
                 drawContext.canvas.nativeCanvas.drawText("CM", rulerX - 28f, topY - 12f, paint)
             }

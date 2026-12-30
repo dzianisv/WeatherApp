@@ -96,4 +96,38 @@ sleep 5
 adb shell input keyevent 4
 sleep 1
 adb exec-out screencap -p > captures/cap-search.png
+
+# Second pass: the snowdrift man only exists in a snow scene. Re-seed to
+# Kirkwood (7,800 ft) where the storm is all snow, open Precipitation and
+# drag the day scrubber to the end so the drift is at its deepest.
+adb shell am force-stop app.weatherapp
+cat > /tmp/weatherapp.xml <<'XML'
+<?xml version='1.0' encoding='utf-8' standalone='yes' ?>
+<map>
+    <boolean name="onboarded" value="true" />
+    <string name="mode">city</string>
+    <string name="units">imperial</string>
+    <float name="lat" value="38.6838" />
+    <float name="lon" value="-120.0654" />
+    <string name="name">Kirkwood</string>
+</map>
+XML
+adb push /tmp/weatherapp.xml /data/local/tmp/weatherapp.xml
+adb shell "run-as app.weatherapp cp /data/local/tmp/weatherapp.xml shared_prefs/weatherapp.xml"
+adb shell am start -n app.weatherapp/.MainActivity
+for i in 1 2 3 4; do
+  sleep 8
+  adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1
+  adb pull /sdcard/ui.xml /tmp/ui.xml >/dev/null 2>&1
+  if grep -q "Couldn't load weather" /tmp/ui.xml; then
+    adb shell input tap 300 1015
+  else
+    break
+  fi
+done
+sleep 4
+adb shell input swipe 880 600 200 600 350; sleep 4
+adb shell input swipe 880 600 200 600 350; sleep 4
+adb shell input swipe 150 1660 980 1660 600; sleep 3
+adb exec-out screencap -p > captures/cap-precipitation-snow.png
 ls -la captures/

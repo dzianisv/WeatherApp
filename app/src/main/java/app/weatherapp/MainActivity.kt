@@ -733,8 +733,8 @@ class MainActivity : ComponentActivity() {
         Spacer(Modifier.height(12.dp))
         PrecipDisc(isSnow = w.isSnow, rateInPerDay = w.precipInPerDay, depthCm = depthCm,
             windMph = windMphEq, windDirX = windDirX, manVisible = true,
-            imperial = w.imp(), tempC = tempCOf(w), modifier = Modifier.fillMaxWidth().height(240.dp))
-        Text("${w.temp}${w.tU()}", fontSize = 84.sp, color = Gold, fontWeight = FontWeight.ExtraBold, modifier = Modifier.align(Alignment.CenterHorizontally))
+            imperial = w.imp(), tempC = tempCOf(w), modifier = Modifier.fillMaxWidth().height(196.dp))
+        Text("${w.temp}${w.tU()}", fontSize = 80.sp, color = Gold, fontWeight = FontWeight.ExtraBold, modifier = Modifier.align(Alignment.CenterHorizontally))
         Text(w.desc, color = Gold, fontSize = 22.sp, fontWeight = FontWeight.Bold, modifier = Modifier.align(Alignment.CenterHorizontally))
         Spacer(Modifier.height(10.dp))
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {

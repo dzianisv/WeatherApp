@@ -18,8 +18,8 @@ android {
         applicationId = "app.weatherapp"
         minSdk = 26
         targetSdk = 36
-        versionCode = 18
-        versionName = "0.5.8"
+        versionCode = 19
+        versionName = "0.5.9"
         buildConfigField("String", "OPENWEATHER_API_KEY", "\"$owKey\"")
     }
     buildFeatures { compose = true; buildConfig = true }

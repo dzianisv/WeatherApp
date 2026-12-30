@@ -278,7 +278,7 @@ object Api {
 // buries him to depth/175 of his height; the deeper it is, the slower and
 // harder he walks. Drawn only when there is a drift (>= 1 cm).
 @Composable fun PrecipDisc(isSnow: Boolean, rateInPerDay: Double, modifier: Modifier = Modifier, depthCm: Float = 0f,
-                           windMph: Float = 0f, windDirX: Float = 0f) {
+                           windMph: Float = 0f, windDirX: Float = 0f, manVisible: Boolean = false) {
     var t by remember { mutableStateOf(0L) }
     LaunchedEffect(Unit) { while (true) { withFrameMillis { t = it } } }
     val density = when { rateInPerDay <= 0.0 -> 0; rateInPerDay < 0.1 -> 12; rateInPerDay < 1.0 -> 30; else -> 60 }
@@ -310,7 +310,7 @@ object Api {
         val groundY = discY - 16f
         val frac = (depthCm / 175f).coerceIn(0f, 0.88f)
         val snowTopY = groundY - frac * manH
-        val showMan = isSnow && depthCm >= 1f
+        val showMan = manVisible
         fun drawMan() {
             // He walks +x (east). push < 0 = headwind: he leans into it, steps
             // shorter and slower. push > 0 = tailwind: blown along, longer
@@ -648,8 +648,14 @@ class MainActivity : ComponentActivity() {
     val windMphEq = if (w.imp()) w.windMph.toFloat() else w.windMph / 1.609f
     val dirDeg = when (w.windDir) { "N" -> 270f; "NE" -> 315f; "E" -> 0f; "SE" -> 45f; "S" -> 90f; "SW" -> 135f; "W" -> 180f; else -> 225f }
     val windDirX = -cos(Math.toRadians(dirDeg.toDouble())).toFloat()
+    // The man is in the scene whenever the day brings snow at all: in DAY mode
+    // he stands in the falling snow from the first slot and sinks as the
+    // scrubber advances — not only once 1 cm has already piled up.
+    val daySnowCm = (if (w.imp()) w.hours.filter { it.isSnow }.sumOf { it.precip } * 25.4
+                     else w.hours.filter { it.isSnow }.sumOf { it.precip }).toFloat()
+    val manVisible = if (week) depthCm >= 1f else daySnowCm >= 1f || depthCm >= 1f
     MetricScaffold({}) {
-        PrecipDisc(isSnow = snow, rateInPerDay = rate, depthCm = depthCm, windMph = windMphEq, windDirX = windDirX)
+        PrecipDisc(isSnow = snow, rateInPerDay = rate, depthCm = depthCm, windMph = windMphEq, windDirX = windDirX, manVisible = manVisible)
         Text("Precipitation", color = Gold, fontSize = 24.sp, fontWeight = FontWeight.Bold)
         Spacer(Modifier.height(8.dp))
         PanelRow("RATE", if (w.imp()) String.format("%.2f IN/DAY", rate) else String.format("%.1f MM/DAY", rate), highlight = true)

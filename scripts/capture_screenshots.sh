@@ -46,6 +46,26 @@ snap() {
   dismiss_anr
 }
 
+# snap_page FILE EXPECTED_TEXT — capture only when the UI dump proves the
+# app is on the expected page; dismiss ANRs and re-swipe between tries.
+snap_page() {
+  local F=$1; local WANT=$2
+  for i in 1 2 3 4; do
+    dismiss_anr
+    adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1 || true
+    adb pull /sdcard/ui.xml /tmp/ui.xml >/dev/null 2>&1 || true
+    if grep -q "$WANT" /tmp/ui.xml; then
+      adb shell screencap -p /sdcard/cap.png
+      adb pull /sdcard/cap.png "$F" >/dev/null 2>&1
+      return 0
+    fi
+    adb shell input swipe 900 1200 200 1200 300
+    sleep 2
+  done
+  adb shell screencap -p /sdcard/cap.png
+  adb pull /sdcard/cap.png "$F" >/dev/null 2>&1
+}
+
 adb install -r app/build/outputs/apk/debug/app-debug.apk
 
 # Seed SharedPreferences before first launch: onboarded, city mode, Truckee.
@@ -182,22 +202,3 @@ adb shell screenrecord --size 540x960 --time-limit 6 /sdcard/anim.mp4 >/dev/null
 adb pull /sdcard/anim.mp4 captures/animation.mp4 >/dev/null 2>&1 || true
 ls -la captures/
 
-# snap_page FILE EXPECTED_TEXT — capture only when the UI dump proves the
-# app is on the expected page; dismiss ANRs and re-swipe between tries.
-snap_page() {
-  local F=$1; local WANT=$2
-  for i in 1 2 3 4; do
-    dismiss_anr
-    adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1 || true
-    adb pull /sdcard/ui.xml /tmp/ui.xml >/dev/null 2>&1 || true
-    if grep -q "$WANT" /tmp/ui.xml; then
-      adb shell screencap -p /sdcard/cap.png
-      adb pull /sdcard/cap.png "$F" >/dev/null 2>&1
-      return 0
-    fi
-    adb shell input swipe 900 1200 200 1200 300
-    sleep 2
-  done
-  adb shell screencap -p /sdcard/cap.png
-  adb pull /sdcard/cap.png "$F" >/dev/null 2>&1
-}

@@ -58,7 +58,7 @@ section_y() {
   grep -o "text=\"$1\"[^>]*bounds=\"\[[0-9,]*\]\[[0-9,]*\]\"" /tmp/ui.xml | grep -o '\[[0-9,]*\]\[[0-9,]*\]' | head -1 | sed 's/\]\[/,/;s/\[//;s/\]//' | cut -d, -f2
 }
 snap_section() {
-  local F=$1; local WANT=$2
+  local F=$1; local WANT=$2; local TARGET=${3:-350}
   # Phase 1: scroll down until the title is on screen. Slow swipes
   # (900 ms) — the 300 ms drags flung the list and overshot every
   # section in the v0.5.31 run 3.
@@ -71,8 +71,12 @@ snap_section() {
     adb shell input swipe 540 1500 540 700 900
     sleep 2
   done
-  # Phase 2: frame the title near y=350, correcting both directions
-  # until a fresh dump proves it sits in [250, 800].
+  # Phase 2: frame the title near TARGET, correcting both directions
+  # until a fresh dump proves it sits in [TARGET-120, TARGET+450].
+  # TARGET differs per section: Temperature and Air carry a figure
+  # (and Air a vane) ABOVE their titles, so their titles must sit low
+  # or the section head scrolls out of the shot (v0.5.31 run 4).
+  local LO=$((TARGET - 120)); local HI=$((TARGET + 450))
   for i in 1 2 3 4; do
     adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1 || true
     adb pull /sdcard/ui.xml /tmp/ui.xml >/dev/null 2>&1 || true
@@ -80,12 +84,12 @@ snap_section() {
     if [ -z "$Y" ]; then
       adb shell input swipe 540 700 540 1000 900; sleep 2; continue
     fi
-    if [ "$Y" -ge 250 ] && [ "$Y" -le 800 ]; then break; fi
-    if [ "$Y" -gt 800 ]; then
-      local D=$((Y - 350)); [ "$D" -gt 900 ] && D=900
+    if [ "$Y" -ge "$LO" ] && [ "$Y" -le "$HI" ]; then break; fi
+    if [ "$Y" -gt "$HI" ]; then
+      local D=$((Y - TARGET)); [ "$D" -gt 900 ] && D=900
       adb shell input swipe 540 1400 540 $((1400 - D)) 900
     else
-      adb shell input swipe 540 700 540 $((1000 - Y)) 900
+      adb shell input swipe 540 700 540 $((700 + TARGET - Y)) 900
     fi
     sleep 2
   done
@@ -160,11 +164,14 @@ adb shell screenrecord --size 540x960 --time-limit 6 /sdcard/anim1.mp4 >/dev/nul
 adb pull /sdcard/anim1.mp4 captures/animation1.mp4 >/dev/null 2>&1 || true
 
 # Sections in order: Temperature, Precipitation, Air, Ski Pack.
-snap_section captures/cap-temperature.png Temperature
+# Targets: Temperature's figure + big number sit above its title
+# (target 1000), Air's figure + vane above its title (1150), Ski's
+# title row needs clearance from the pinned toggle (560).
+snap_section captures/cap-temperature.png Temperature 1000
 snap_section captures/cap-precipitation.png Precipitation
-snap_section captures/cap-air.png Air
+snap_section captures/cap-air.png Air 1150
 sleep 8
-snap_section captures/cap-ski.png "Ski Pack"
+snap_section captures/cap-ski.png "Ski Pack" 560
 
 # The header stays pinned above the scroll — Search opens from anywhere.
 adb shell uiautomator dump /sdcard/ui.xml

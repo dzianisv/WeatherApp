@@ -348,14 +348,19 @@ fun chebuOutfit(tempC: Double): Int = when {
 
 fun tempCOf(w: Wx): Double = if (w.imp()) (w.temp - 32) * 5.0 / 9.0 else w.temp.toDouble()
 
+// Precipitation beats temperature: when it rains he wears the yellow
+// raincoat, whatever the thermometer says (Den, 2026-12-30).
+fun chebuFor(tempC: Double, raining: Boolean): Int =
+    if (raining) R.drawable.chebu_rain else chebuOutfit(tempC)
+
 // Cheburashka lives at the top of the app on every screen (Den,
 // 2026-12-30), dressed for the current temperature, bobbing gently,
 // next to the always-visible current temperature.
-@Composable fun ChebuHeader(tempC: Double) {
+@Composable fun ChebuHeader(tempC: Double, raining: Boolean = false) {
     var t by remember { mutableStateOf(0L) }
     LaunchedEffect(Unit) { while (true) { withFrameMillis { t = it } } }
     val ctx = LocalContext.current
-    val res = chebuOutfit(tempC)
+    val res = chebuFor(tempC, raining)
     val img = remember(res) {
         android.graphics.BitmapFactory.decodeResource(ctx.resources, res).asImageBitmap()
     }
@@ -393,7 +398,7 @@ fun tempCOf(w: Wx): Double = if (w.imp()) (w.temp - 32) * 5.0 / 9.0 else w.temp.
             android.graphics.BitmapFactory.decodeResource(chebuCtx.resources, it).asImageBitmap()
         }
     }
-    val outfitRes = chebuOutfit(tempC)
+    val outfitRes = chebuFor(tempC, raining = !isSnow && rateInPerDay > 0.0)
     val chebuOutfitImg = remember(outfitRes) {
         android.graphics.BitmapFactory.decodeResource(chebuCtx.resources, outfitRes).asImageBitmap()
     }
@@ -702,7 +707,7 @@ class MainActivity : ComponentActivity() {
         // dressed for the temperature, and the current temperature always
         // visible — the pages below swipe, he stays.
         Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-            ChebuHeader(tempCOf(w))
+            ChebuHeader(tempCOf(w), raining = !w.isSnow && w.precipInPerDay > 0.0)
             Spacer(Modifier.width(10.dp))
             Column(Modifier.weight(1f)) {
                 Text("${w.temp}${w.tU()}", color = Gold, fontSize = 34.sp, fontWeight = FontWeight.ExtraBold)

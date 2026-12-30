@@ -353,6 +353,29 @@ fun tempCOf(w: Wx): Double = if (w.imp()) (w.temp - 32) * 5.0 / 9.0 else w.temp.
 fun chebuFor(tempC: Double, raining: Boolean): Int =
     if (raining) R.drawable.chebu_rain else chebuOutfit(tempC)
 
+// Cheburashka standing on a page in his weather outfit, bobbing gently
+// (Den, 2026-12-30: he belongs on the other screens too, at a real
+// size — the Temperature screenshot had none of him).
+@Composable fun ChebuFigure(tempC: Double, raining: Boolean = false,
+                          height: androidx.compose.ui.unit.Dp = 112.dp,
+                          width: androidx.compose.ui.unit.Dp? = null, outfitRes: Int? = null) {
+    var t by remember { mutableStateOf(0L) }
+    LaunchedEffect(Unit) { while (true) { withFrameMillis { t = it } } }
+    val ctx = LocalContext.current
+    val res = outfitRes ?: chebuFor(tempC, raining)
+    val img = remember(res) {
+        android.graphics.BitmapFactory.decodeResource(ctx.resources, res).asImageBitmap()
+    }
+    val bob = sin(t * 0.0022f) * 3f
+    Canvas(if (width != null) Modifier.size(width, height) else Modifier.fillMaxWidth().height(height)) {
+        val h = size.height * 0.96f
+        val wdt = h * img.width.toFloat() / img.height.toFloat()
+        drawImage(img,
+            dstOffset = androidx.compose.ui.unit.IntOffset(((size.width - wdt) / 2f).roundToInt(), ((size.height - h) / 2f + bob).roundToInt()),
+            dstSize = androidx.compose.ui.unit.IntSize(wdt.roundToInt(), h.roundToInt()))
+    }
+}
+
 // The walker: 175 cm tall. In snow, the depth (accumulated snowfall, 10:1)
 // buries him to depth/175 of his height; the deeper it is, the slower and
 // harder he walks. In rain he walks the disc under the falling rain.
@@ -508,7 +531,7 @@ fun snowLevel(cm: Float): String = when {
 }
 
 @Composable fun WindVane(windMph: Int, dirDeg: Float) {
-    Canvas(Modifier.fillMaxWidth().height(280.dp)) {
+    Canvas(Modifier.fillMaxWidth().height(196.dp)) {
         val cx = size.width / 2; val cy = size.height / 2
         drawOval(Color.Black, topLeft = Offset(cx - 220, cy - 60), size = androidx.compose.ui.geometry.Size(440f, 120f), style = Stroke(5f))
         val ang = Math.toRadians(dirDeg.toDouble())
@@ -756,6 +779,7 @@ class MainActivity : ComponentActivity() {
     val slot = w.hours.getOrNull(hourIdx)
     val big = when { week && d != null -> d.high; !week && slot != null -> slot.temp; else -> w.temp }
     MetricScaffold({}) {
+        ChebuFigure(tempCOf(w), raining = !w.isSnow && w.precipInPerDay > 0.0, height = 112.dp)
         Text("$big${w.tU()}", fontSize = 120.sp, color = Gold, fontWeight = FontWeight.ExtraBold,
             modifier = Modifier.align(Alignment.CenterHorizontally))
         Text("Temperature", color = Gold, fontSize = 24.sp, fontWeight = FontWeight.Bold)
@@ -832,6 +856,7 @@ class MainActivity : ComponentActivity() {
 
 @Composable fun AirPage(w: Wx, week: Boolean, dayIdx: Int, onWeek: (Boolean) -> Unit, onDay: (Int) -> Unit) {
     MetricScaffold({}) {
+        ChebuFigure(tempCOf(w), raining = !w.isSnow && w.precipInPerDay > 0.0, height = 92.dp)
         WindVane(w.windMph, when (w.windDir) { "N" -> 270f; "NE" -> 315f; "E" -> 0f; "SE" -> 45f; "S" -> 90f; "SW" -> 135f; "W" -> 180f; else -> 225f })
         Text("Air", color = Gold, fontSize = 24.sp, fontWeight = FontWeight.Bold)
         Spacer(Modifier.height(8.dp))
@@ -851,8 +876,13 @@ class MainActivity : ComponentActivity() {
 
 @Composable fun SkiPage(data: List<Pair<Resort, Wx>>?, units: String, onRetry: () -> Unit = {}, onOpen: (Resort) -> Unit) {
     Column(Modifier.fillMaxSize().background(Bg).statusBarsPadding().padding(20.dp)) {
-        Text("Ski Pack", color = Gold, fontSize = 24.sp, fontWeight = FontWeight.Bold)
-        Text("Tahoe resorts · new snow is a 10:1 estimate from live precipitation", color = Grey, fontSize = 12.sp)
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text("Ski Pack", color = Gold, fontSize = 24.sp, fontWeight = FontWeight.Bold)
+                Text("Tahoe resorts · new snow is a 10:1 estimate from live precipitation", color = Grey, fontSize = 12.sp)
+            }
+            ChebuFigure(0.0, height = 58.dp, width = 76.dp, outfitRes = R.drawable.chebu_winter)
+        }
         Spacer(Modifier.height(14.dp))
         if (data == null) {
             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator(color = Gold) }

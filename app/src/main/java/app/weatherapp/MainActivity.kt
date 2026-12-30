@@ -379,10 +379,12 @@ object Api {
         // surface rises toward his head as depth grows (capped at the neck).
         val manH = size.height * 0.50f
         val groundY = discY - 16f
-        // Visual burial caps at 60% of him: he is half head, so a literal
-        // scale past his shoulders leaves a floating head. The ruler and
-        // the panel always carry the true number.
-        val frac = (depthCm / 120f).coerceIn(0f, 0.60f)
+        // He is drawn at the scene's 175 cm figure scale (like the man
+        // before him): the ruler then reads the true snow depth against a
+        // human-height figure — 60 cm of snow is thigh-deep, instantly
+        // readable — and at 35% burial his torso stays in the picture
+        // instead of a floating head. Visual burial caps at 62%.
+        val frac = (depthCm / 175f).coerceIn(0f, 0.62f)
         val snowTopY = groundY - frac * manH
         val showMan = manVisible
         // Cheburashka IS the walker now (Den, 2026-12-30 — the human is
@@ -428,9 +430,9 @@ object Api {
             lineTo(cx + size.width * 0.16f, discY + 64); lineTo(cx, discY + 44); lineTo(cx - size.width * 0.12f, discY + 70); close()
         }
         drawPath(under, Color(0xFF0C0C0E))
-        // The ruler (Den, 2026-12-30): the drift's height on a human —
-        // well, Cheburashka — scale. He is 120 cm tall in this scene; the
-        // gold marker sits at the snow surface and reads against the ticks.
+        // The ruler (Den, 2026-12-30): the drift's height on a human
+        // scale — the gold marker sits at the snow surface and reads
+        // against the ticks, so the depth is clear at a glance.
         if (isSnow && depthCm >= 1f) {
             val rulerX = size.width - 44f
             val topY = groundY - manH
@@ -442,20 +444,20 @@ object Api {
                 textAlign = android.graphics.Paint.Align.RIGHT; typeface = android.graphics.Typeface.DEFAULT_BOLD
             }
             if (imperial) {
-                // 48 IN of ruler over the same 120 cm of scene height
-                for (inch in 0..48 step 6) {
-                    val y = groundY - manH * (inch * 2.54f / 120f)
+                // 72 IN of ruler over the scene's 175 cm of figure height
+                for (inch in 0..72 step 6) {
+                    val y = groundY - manH * (inch * 2.54f / 175f)
                     val len = if (inch % 12 == 0) 20f else 11f
                     drawLine(grey, Offset(rulerX - len, y), Offset(rulerX, y), strokeWidth = 3f)
                     if (inch % 12 == 0) drawContext.canvas.nativeCanvas.drawText("$inch", rulerX - 28f, y + 8f, paint)
                 }
                 drawContext.canvas.nativeCanvas.drawText("IN", rulerX - 28f, topY - 12f, paint)
             } else {
-                for (cm in 0..120 step 15) {
-                    val y = groundY - manH * (cm / 120f)
-                    val len = if (cm % 30 == 0) 20f else 11f
+                for (cm in 0..175 step 25) {
+                    val y = groundY - manH * (cm / 175f)
+                    val len = if (cm % 50 == 0) 20f else 11f
                     drawLine(grey, Offset(rulerX - len, y), Offset(rulerX, y), strokeWidth = 3f)
-                    if (cm % 30 == 0) drawContext.canvas.nativeCanvas.drawText("$cm", rulerX - 28f, y + 8f, paint)
+                    if (cm % 50 == 0) drawContext.canvas.nativeCanvas.drawText("$cm", rulerX - 28f, y + 8f, paint)
                 }
                 drawContext.canvas.nativeCanvas.drawText("CM", rulerX - 28f, topY - 12f, paint)
             }
@@ -466,10 +468,10 @@ object Api {
     }
 }
 
-// Level words are on Cheburashka's own scale — he is 120 cm tall here.
+// Level words are on the human figure scale (175 cm), same as the ruler.
 fun snowLevel(cm: Float): String = when {
-    cm < 8f -> "ANKLE"; cm < 24f -> "KNEE"; cm < 36f -> "THIGH"
-    cm < 48f -> "HIPS"; cm < 66f -> "WAIST"; cm < 88f -> "CHEST"; else -> "NECK"
+    cm < 15f -> "ANKLE"; cm < 55f -> "KNEE"; cm < 80f -> "THIGH"
+    cm < 100f -> "HIPS"; cm < 120f -> "WAIST"; cm < 145f -> "CHEST"; else -> "NECK"
 }
 
 @Composable fun WindVane(windMph: Int, dirDeg: Float) {

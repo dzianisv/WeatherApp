@@ -340,7 +340,7 @@ object Api {
 // buries him to depth/175 of his height; the deeper it is, the slower and
 // harder he walks. In rain he walks the disc under the falling rain.
 @Composable fun PrecipDisc(isSnow: Boolean, rateInPerDay: Double, modifier: Modifier = Modifier, depthCm: Float = 0f,
-                           windMph: Float = 0f, windDirX: Float = 0f, manVisible: Boolean = false) {
+                           windMph: Float = 0f, windDirX: Float = 0f, manVisible: Boolean = false, imperial: Boolean = false) {
     var t by remember { mutableStateOf(0L) }
     LaunchedEffect(Unit) { while (true) { withFrameMillis { t = it } } }
     val density = when { rateInPerDay <= 0.0 -> 0; rateInPerDay < 0.1 -> 12; rateInPerDay < 1.0 -> 30; else -> 60 }
@@ -352,8 +352,12 @@ object Api {
     val gust = 0.6f + 0.4f * (0.5f + 0.5f * sin(t * 0.0011f) * sin(t * 0.00037f + 1.7f))
     val push = windDirX * windF * gust
     val chebuCtx = LocalContext.current
-    val chebuImg = remember {
-        android.graphics.BitmapFactory.decodeResource(chebuCtx.resources, R.drawable.chebu).asImageBitmap()
+    val chebuFrames = remember {
+        listOf(R.drawable.chebu_w0, R.drawable.chebu_w1, R.drawable.chebu_w2,
+               R.drawable.chebu_w3, R.drawable.chebu_w4, R.drawable.chebu_w5,
+               R.drawable.chebu_w6, R.drawable.chebu_w7, R.drawable.chebu_w8).map {
+            android.graphics.BitmapFactory.decodeResource(chebuCtx.resources, it).asImageBitmap()
+        }
     }
     Canvas(modifier.fillMaxWidth().height(300.dp)) {
         val cx = size.width / 2; val discY = size.height * 0.72f
@@ -374,7 +378,7 @@ object Api {
         // surface rises toward his head as depth grows (capped at the neck).
         val manH = size.height * 0.50f
         val groundY = discY - 16f
-        val frac = (depthCm / 175f).coerceIn(0f, 0.88f)
+        val frac = (depthCm / 120f).coerceIn(0f, 0.85f)
         val snowTopY = groundY - frac * manH
         val showMan = manVisible
         // Cheburashka IS the walker now (Den, 2026-12-30 — the human is
@@ -382,22 +386,25 @@ object Api {
         // He rocks side to side, bobs on each step, leans into the depth
         // and the wind, and sinks to the true snow depth like the man did.
         fun drawChebuSprite() {
+            // A real walk cycle: 9 frames cut from the generated animation,
+            // cycled at a pace that slows as the drift deepens and the wind
+            // fights him. The frames carry the leg/arm motion; here he only
+            // leans — into the depth, and with/against the wind.
             val head = max(0f, -push); val tail = max(0f, push)
-            val period = (980f + frac * 2100f) * (1f + head * 0.8f - tail * 0.25f)
-            val phase = (t % period.toLong()) / period * 2f * Math.PI.toFloat()
-            val spriteH = manH * 1.04f
-            val spriteW = spriteH * chebuImg.width.toFloat() / chebuImg.height.toFloat()
-            val bobY = -abs(sin(phase)) * spriteH * 0.035f + tail * gust * spriteH * 0.008f
-            val swayX = sin(phase) * spriteW * 0.018f
-            val rock = sin(phase) * (4.5f + frac * 3.5f) + frac * 5f - push * 9f
-            val left = cx - spriteW / 2f + swayX
-            val top = groundY - spriteH + bobY
+            val period = (900f + frac * 1900f) * (1f + head * 0.8f - tail * 0.25f)
+            val frameIdx = ((t / (period / 9f).toLong().coerceAtLeast(16L)) % 9L).toInt()
+            val img = chebuFrames[frameIdx]
+            val spriteH = manH
+            val spriteW = spriteH * img.width.toFloat() / img.height.toFloat()
+            val lean = frac * 5f - push * 9f
+            val left = cx - spriteW / 2f
+            val top = groundY - spriteH
             with(drawContext.canvas) {
                 save()
-                translate(cx + swayX, groundY + bobY)
-                rotate(rock)
-                translate(-(cx + swayX), -(groundY + bobY))
-                drawImage(chebuImg,
+                translate(cx, groundY)
+                rotate(lean)
+                translate(-cx, -groundY)
+                drawImage(img,
                     dstOffset = androidx.compose.ui.unit.IntOffset(left.roundToInt(), top.roundToInt()),
                     dstSize = androidx.compose.ui.unit.IntSize(spriteW.roundToInt(), spriteH.roundToInt()))
                 restore()
@@ -417,12 +424,48 @@ object Api {
             lineTo(cx + size.width * 0.16f, discY + 64); lineTo(cx, discY + 44); lineTo(cx - size.width * 0.12f, discY + 70); close()
         }
         drawPath(under, Color(0xFF0C0C0E))
+        // The ruler (Den, 2026-12-30): the drift's height on a human —
+        // well, Cheburashka — scale. He is 120 cm tall in this scene; the
+        // gold marker sits at the snow surface and reads against the ticks.
+        if (isSnow && depthCm >= 1f) {
+            val rulerX = size.width - 44f
+            val topY = groundY - manH
+            val grey = Color(0xFF777777)
+            drawLine(grey, Offset(rulerX, groundY), Offset(rulerX, topY), strokeWidth = 3f)
+            drawLine(grey, Offset(cx + size.width * 0.38f, groundY), Offset(rulerX, groundY), strokeWidth = 2f)
+            val paint = android.graphics.Paint().apply {
+                isAntiAlias = true; textSize = 25f; color = 0xFFC9A45C.toInt()
+                textAlign = android.graphics.Paint.Align.RIGHT; typeface = android.graphics.Typeface.DEFAULT_BOLD
+            }
+            if (imperial) {
+                // 48 IN of ruler over the same 120 cm of scene height
+                for (inch in 0..48 step 6) {
+                    val y = groundY - manH * (inch * 2.54f / 120f)
+                    val len = if (inch % 12 == 0) 20f else 11f
+                    drawLine(grey, Offset(rulerX - len, y), Offset(rulerX, y), strokeWidth = 3f)
+                    if (inch % 12 == 0) drawContext.canvas.nativeCanvas.drawText("$inch", rulerX - 28f, y + 8f, paint)
+                }
+                drawContext.canvas.nativeCanvas.drawText("IN", rulerX - 28f, topY - 12f, paint)
+            } else {
+                for (cm in 0..120 step 15) {
+                    val y = groundY - manH * (cm / 120f)
+                    val len = if (cm % 30 == 0) 20f else 11f
+                    drawLine(grey, Offset(rulerX - len, y), Offset(rulerX, y), strokeWidth = 3f)
+                    if (cm % 30 == 0) drawContext.canvas.nativeCanvas.drawText("$cm", rulerX - 28f, y + 8f, paint)
+                }
+                drawContext.canvas.nativeCanvas.drawText("CM", rulerX - 28f, topY - 12f, paint)
+            }
+            // snow-surface marker: from the disc edge to the ruler, in gold
+            drawLine(Gold, Offset(cx + size.width * 0.38f, snowTopY), Offset(rulerX, snowTopY), strokeWidth = 3f)
+            drawCircle(Gold, radius = 6f, center = Offset(rulerX, snowTopY))
+        }
     }
 }
 
+// Level words are on Cheburashka's own scale — he is 120 cm tall here.
 fun snowLevel(cm: Float): String = when {
-    cm < 15f -> "ANKLE"; cm < 55f -> "KNEE"; cm < 80f -> "THIGH"
-    cm < 100f -> "HIPS"; cm < 120f -> "WAIST"; cm < 145f -> "CHEST"; else -> "NECK"
+    cm < 8f -> "ANKLE"; cm < 24f -> "KNEE"; cm < 36f -> "THIGH"
+    cm < 48f -> "HIPS"; cm < 66f -> "WAIST"; cm < 88f -> "CHEST"; else -> "NECK"
 }
 
 @Composable fun WindVane(windMph: Int, dirDeg: Float) {
@@ -712,7 +755,7 @@ class MainActivity : ComponentActivity() {
     val manVisible = if (week) depthCm >= 1f || (!snow && rate > 0.0)
                      else daySnowCm >= 1f || depthCm >= 1f || dayRain
     MetricScaffold({}) {
-        PrecipDisc(isSnow = snow, rateInPerDay = rate, depthCm = depthCm, windMph = windMphEq, windDirX = windDirX, manVisible = manVisible)
+        PrecipDisc(isSnow = snow, rateInPerDay = rate, depthCm = depthCm, windMph = windMphEq, windDirX = windDirX, manVisible = manVisible, imperial = w.imp())
         Text("Precipitation", color = Gold, fontSize = 24.sp, fontWeight = FontWeight.Bold)
         Spacer(Modifier.height(8.dp))
         PanelRow("RATE", if (w.imp()) String.format("%.2f IN/DAY", rate) else String.format("%.1f MM/DAY", rate), highlight = true)

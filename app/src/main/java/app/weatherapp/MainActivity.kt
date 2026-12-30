@@ -350,6 +350,7 @@ object Api {
     val windF = (windMph / 40f).coerceIn(0f, 1f)
     val gust = 0.6f + 0.4f * (0.5f + 0.5f * sin(t * 0.0011f) * sin(t * 0.00037f + 1.7f))
     val push = windDirX * windF * gust
+    val chebuImg = androidx.compose.ui.res.imageResource(id = R.drawable.chebu)
     Canvas(modifier.fillMaxWidth().height(300.dp)) {
         val cx = size.width / 2; val discY = size.height * 0.72f
         if (density > 0) {
@@ -372,122 +373,41 @@ object Api {
         val frac = (depthCm / 175f).coerceIn(0f, 0.88f)
         val snowTopY = groundY - frac * manH
         val showMan = manVisible
-        fun drawMan() {
-            // He WALKS +x (east) — a walking gait, not a run: long period,
-            // modest stride, small bob (2026-12-30: "not run but walk").
-            // push < 0 = headwind: leans in, steps shorter and slower.
-            // push > 0 = tailwind: blown along, longer strides, leans back.
+        // Cheburashka IS the walker now (Den, 2026-12-30 — the human is
+        // gone): a proper illustrated sprite, waddling through the drift.
+        // He rocks side to side, bobs on each step, leans into the depth
+        // and the wind, and sinks to the true snow depth like the man did.
+        fun drawChebuSprite() {
             val head = max(0f, -push); val tail = max(0f, push)
-            val period = (1250f + frac * 2400f) * (1f + head * 0.9f - tail * 0.3f)
+            val period = (980f + frac * 2100f) * (1f + head * 0.8f - tail * 0.25f)
             val phase = (t % period.toLong()) / period * 2f * Math.PI.toFloat()
-            val bob = sin(phase * 2) * manH * 0.008f + tail * gust * manH * 0.006f
-            val lean = frac * manH * 0.06f - push * manH * 0.11f
-            val hip = Offset(cx + lean * 0.4f, groundY - manH * 0.50f + bob)
-            val shoulder = Offset(cx + lean, groundY - manH * 0.78f + bob)
-            val legW = manH * 0.046f; val bodyW = manH * 0.058f
-            val stride = manH * (0.13f - frac * 0.05f) * (1f - head * 0.4f + tail * 0.3f)
-            // Jointed legs: thigh + shin, the knee bends forward as the leg
-            // lifts — reads as a step, not a scissor.
-            for (s in listOf(0f, Math.PI.toFloat())) {
-                val swing = sin(phase + s) * stride
-                val lift = max(0f, sin(phase + s)) * manH * (0.02f + frac * 0.10f)
-                val foot = Offset(cx + swing, groundY - lift)
-                val knee = Offset((hip.x + foot.x) / 2f + manH * 0.028f + lift * 0.38f,
-                                  (hip.y + foot.y) / 2f - lift * 0.42f)
-                drawLine(Gold, hip, knee, strokeWidth = legW, cap = androidx.compose.ui.graphics.StrokeCap.Round)
-                drawLine(Gold, knee, foot, strokeWidth = legW * 0.82f, cap = androidx.compose.ui.graphics.StrokeCap.Round)
-                drawLine(Gold, foot, Offset(foot.x + manH * 0.05f, foot.y), strokeWidth = legW * 0.62f, cap = androidx.compose.ui.graphics.StrokeCap.Round)
-            }
-            drawLine(Gold, hip, shoulder, strokeWidth = bodyW, cap = androidx.compose.ui.graphics.StrokeCap.Round)
-            // Jointed arms swinging against the legs, elbows soft.
-            for (s in listOf(0f, Math.PI.toFloat())) {
-                val swing = sin(phase + s + Math.PI.toFloat()) * manH * 0.085f * (1f + head * 0.5f)
-                val elbow = Offset(shoulder.x + swing * 0.45f, shoulder.y + manH * 0.135f)
-                val hand = Offset(shoulder.x + swing, shoulder.y + manH * 0.26f)
-                drawLine(Gold, shoulder, elbow, strokeWidth = legW * 0.9f, cap = androidx.compose.ui.graphics.StrokeCap.Round)
-                drawLine(Gold, elbow, hand, strokeWidth = legW * 0.75f, cap = androidx.compose.ui.graphics.StrokeCap.Round)
-            }
-            val headR = manH * 0.085f
-            val headC = Offset(shoulder.x, shoulder.y - headR * 1.6f)
-            drawCircle(Gold, radius = headR, center = headC)
-            drawArc(Color(0xFFE23C3C), startAngle = 180f, sweepAngle = 180f, useCenter = false,
-                topLeft = Offset(headC.x - headR, headC.y - headR), size = androidx.compose.ui.geometry.Size(headR * 2, headR * 2),
-                style = Stroke(width = manH * 0.03f))
-            // Scarf streams downwind from the neck, waving with the gusts.
-            if (windF > 0.04f) {
-                val neck = Offset(shoulder.x, shoulder.y + manH * 0.02f)
-                val mid = Offset(neck.x + push * manH * 0.13f, neck.y + manH * 0.03f + sin(t * 0.006f) * manH * 0.012f)
-                val tip = Offset(neck.x + push * manH * 0.26f, neck.y + manH * 0.015f + sin(t * 0.006f + 1.2f) * manH * 0.025f * gust)
-                drawLine(Color(0xFFE23C3C), neck, mid, strokeWidth = manH * 0.028f, cap = androidx.compose.ui.graphics.StrokeCap.Round)
-                drawLine(Color(0xFFE23C3C), mid, tip, strokeWidth = manH * 0.022f, cap = androidx.compose.ui.graphics.StrokeCap.Round)
+            val spriteH = manH * 1.04f
+            val spriteW = spriteH * chebuImg.width.toFloat() / chebuImg.height.toFloat()
+            val bobY = -abs(sin(phase)) * spriteH * 0.035f + tail * gust * spriteH * 0.008f
+            val swayX = sin(phase) * spriteW * 0.018f
+            val rock = sin(phase) * (4.5f + frac * 3.5f) + frac * 5f - push * 9f
+            val left = cx - spriteW / 2f + swayX
+            val top = groundY - spriteH + bobY
+            with(drawContext.canvas) {
+                save()
+                translate(cx + swayX, groundY + bobY)
+                rotate(rock)
+                translate(-(cx + swayX), -(groundY + bobY))
+                drawImage(chebuImg,
+                    dstOffset = androidx.compose.ui.unit.IntOffset(left.roundToInt(), top.roundToInt()),
+                    dstSize = androidx.compose.ui.unit.IntSize(spriteW.roundToInt(), spriteH.roundToInt()))
+                restore()
             }
         }
-        // Cheburashka — the New Year guest (Den, 2026-12-30): big ears, a
-        // Santa hat, a mandarin in his paw and a pile of mandarins at his
-        // feet. He is light, so he stands ON the drift instead of sinking.
-        fun drawChebu() {
-            val brown = Color(0xFF9C6642); val darkB = Color(0xFF7A4A28)
-            val tan = Color(0xFFE8C39E); val orange = Color(0xFFF08A24); val leaf = Color(0xFF6FA96F)
-            val h = manH * 0.52f
-            val bx = cx - manH * 0.68f
-            // Sit him on the drift's curved surface, not on its center line.
-            val rx = size.width * 0.38f
-            val dxn = ((bx - cx) / rx).coerceIn(-1f, 1f)
-            val surfY = if (isSnow) snowTopY + (discY - snowTopY) * (1f - kotlin.math.sqrt(1f - dxn * dxn)) else groundY
-            val baseY = surfY + h * 0.03f
-            val bobC = sin(t * 0.0021f) * h * 0.022f
-            val wig = sin(t * 0.0032f) * h * 0.012f
-            val headY = baseY - h * 0.76f + bobC
-            // feet
-            drawOval(darkB, topLeft = Offset(bx - h * 0.17f, baseY - h * 0.055f), size = androidx.compose.ui.geometry.Size(h * 0.15f, h * 0.06f))
-            drawOval(darkB, topLeft = Offset(bx + h * 0.03f, baseY - h * 0.055f), size = androidx.compose.ui.geometry.Size(h * 0.15f, h * 0.06f))
-            // body + belly
-            drawOval(brown, topLeft = Offset(bx - h * 0.155f, baseY - h * 0.60f + bobC), size = androidx.compose.ui.geometry.Size(h * 0.31f, h * 0.56f))
-            drawOval(tan, topLeft = Offset(bx - h * 0.095f, baseY - h * 0.50f + bobC), size = androidx.compose.ui.geometry.Size(h * 0.19f, h * 0.36f))
-            // the famous ears, wiggling in turn
-            for (side in listOf(-1f, 1f)) {
-                val ex = bx + side * h * 0.315f + (if (side < 0) wig else -wig)
-                val ey = headY - h * 0.02f
-                drawCircle(brown, radius = h * 0.165f, center = Offset(ex, ey))
-                drawCircle(tan, radius = h * 0.095f, center = Offset(ex, ey))
-            }
-            // head + muzzle
-            drawCircle(brown, radius = h * 0.195f, center = Offset(bx, headY))
-            drawOval(tan, topLeft = Offset(bx - h * 0.105f, headY - h * 0.01f), size = androidx.compose.ui.geometry.Size(h * 0.21f, h * 0.15f))
-            drawCircle(Color(0xFF2B2B2B), radius = h * 0.020f, center = Offset(bx - h * 0.065f, headY - h * 0.055f))
-            drawCircle(Color(0xFF2B2B2B), radius = h * 0.020f, center = Offset(bx + h * 0.065f, headY - h * 0.055f))
-            drawCircle(darkB, radius = h * 0.028f, center = Offset(bx, headY + h * 0.028f))
-            // Santa hat: red cap flopped to one side + white brim and bobble
-            val hat = Path().apply {
-                moveTo(bx - h * 0.16f, headY - h * 0.13f)
-                quadraticBezierTo(bx - h * 0.02f, headY - h * 0.34f, bx + h * 0.20f, headY - h * 0.26f)
-                quadraticBezierTo(bx + h * 0.10f, headY - h * 0.15f, bx + h * 0.16f, headY - h * 0.12f)
-                close()
-            }
-            drawPath(hat, Color(0xFFE23C3C))
-            drawLine(Color.White, Offset(bx - h * 0.165f, headY - h * 0.125f), Offset(bx + h * 0.165f, headY - h * 0.125f), strokeWidth = h * 0.045f, cap = androidx.compose.ui.graphics.StrokeCap.Round)
-            drawCircle(Color.White, radius = h * 0.045f, center = Offset(bx + h * 0.205f, headY - h * 0.255f))
-            // paw holding a mandarin
-            drawLine(brown, Offset(bx + h * 0.13f, baseY - h * 0.42f + bobC), Offset(bx + h * 0.235f, baseY - h * 0.33f + bobC), strokeWidth = h * 0.055f, cap = androidx.compose.ui.graphics.StrokeCap.Round)
-            drawCircle(orange, radius = h * 0.068f, center = Offset(bx + h * 0.26f, baseY - h * 0.315f + bobC))
-            drawLine(leaf, Offset(bx + h * 0.26f, baseY - h * 0.375f + bobC), Offset(bx + h * 0.295f, baseY - h * 0.40f + bobC), strokeWidth = h * 0.02f, cap = androidx.compose.ui.graphics.StrokeCap.Round)
-            // the mandarin pile at his feet
-            val pile = listOf(-0.36f to 0.0f, -0.245f to 0.0f, -0.30f to -0.105f)
-            for ((dx, dy) in pile) {
-                drawCircle(orange, radius = h * 0.062f, center = Offset(bx + dx * h, baseY + dy * h - h * 0.055f))
-            }
-            drawLine(leaf, Offset(bx - h * 0.30f, baseY - h * 0.225f), Offset(bx - h * 0.265f, baseY - h * 0.25f), strokeWidth = h * 0.018f, cap = androidx.compose.ui.graphics.StrokeCap.Round)
-        }
-        if (showMan) drawMan()
+        if (showMan) drawChebuSprite()
         // floating disc: cap + dark underside (no card box, as in the reference)
         val capColor = if (isSnow || rateInPerDay <= 0.0) Color.White else Blue
         val capH = if (isSnow) 2f * (discY - snowTopY) else 32f
         drawOval(capColor, topLeft = Offset(cx - size.width * 0.38f, discY - capH / 2), size = androidx.compose.ui.geometry.Size(size.width * 0.76f, capH))
         // Redraw the man clipped above the snow line, so no limb pokes through the drift.
         if (showMan) with(drawContext.canvas) {
-            save(); clipRect(0f, 0f, size.width, snowTopY); drawMan(); restore()
+            save(); clipRect(0f, 0f, size.width, snowTopY); drawChebuSprite(); restore()
         }
-        if (showMan) drawChebu()
         val under = Path().apply {
             moveTo(cx - size.width * 0.38f, discY + 4); lineTo(cx + size.width * 0.38f, discY + 4)
             lineTo(cx + size.width * 0.16f, discY + 64); lineTo(cx, discY + 44); lineTo(cx - size.width * 0.12f, discY + 70); close()

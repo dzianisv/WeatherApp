@@ -154,4 +154,8 @@ adb shell input swipe 880 600 200 600 350; sleep 4
 adb shell input swipe 150 1660 980 1660 600; sleep 3
 dismiss_anr
 adb exec-out screencap -p > captures/cap-precipitation-snow.png
+# Animation proof: 6 seconds of the actual walk (man + Cheburashka in the
+# drift), recorded off the emulator screen, converted to GIF in the workflow.
+adb shell screenrecord --size 540x960 --time-limit 6 /sdcard/anim.mp4 >/dev/null 2>&1 || true
+adb pull /sdcard/anim.mp4 captures/animation.mp4 >/dev/null 2>&1 || true
 ls -la captures/

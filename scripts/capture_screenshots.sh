@@ -46,14 +46,8 @@ dismiss_anr() {
   done
 }
 snap() {
-  for try in 1 2 3; do
-    dismiss_anr
-    adb exec-out screencap -p > "$1"
-    adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1
-    adb pull /sdcard/ui.xml /tmp/ui.xml >/dev/null 2>&1
-    grep -q "isn't responding" /tmp/ui.xml || break
-  done
-  dismiss_anr
+  ensure_clean
+  adb exec-out screencap -p > "$1"
 }
 
 # snap_section FILE TITLE — scroll the single screen down until the
@@ -76,6 +70,7 @@ snap_section() {
         adb shell input swipe 540 1400 540 $((1400 - D)) 300
         sleep 2
       fi
+      ensure_clean
       adb shell screencap -p /sdcard/cap.png
       adb pull /sdcard/cap.png "$F" >/dev/null 2>&1
       return 0
@@ -88,6 +83,25 @@ snap_section() {
 }
 
 adb install -r app/build/outputs/apk/debug/app-debug.apk
+
+# The emulator's Pixel Launcher ANRs chronically and its dialog keeps
+# coming back mid-run (v0.5.31 runs 1-2: dismissed for one shot, back
+# for the next). The captures never need a launcher — disable it and
+# the ANR source is gone. am start still launches the app directly.
+adb shell pm disable com.google.android.apps.nexuslauncher >/dev/null 2>&1 || true
+adb shell pm disable com.android.launcher3 >/dev/null 2>&1 || true
+
+# ensure_clean — dismiss until a fresh dump proves no ANR dialog is up;
+# call right before every screencap.
+ensure_clean() {
+  for i in 1 2 3 4; do
+    dismiss_anr
+    adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1 || return 0
+    adb pull /sdcard/ui.xml /tmp/ui.xml >/dev/null 2>&1 || return 0
+    grep -q "isn't responding" /tmp/ui.xml || return 0
+    sleep 1
+  done
+}
 
 # Seed SharedPreferences before first launch: onboarded, city mode, Truckee.
 cat > /tmp/weatherapp.xml <<'XML'

@@ -132,32 +132,74 @@ object Api {
             byDay.getOrPut(localDateKey(it.getLong("dt"))) { mutableListOf() }.add(it)
         }
         val dayNames = listOf("SUN","MON","TUE","WED","THU","FRI","SAT")
-        val days = byDay.entries.take(7).mapIndexed { idx, (date, items) ->
+        val fcDays = byDay.entries.take(7).mapIndexed { idx, (date, items) ->
             var hi = Double.MIN_VALUE; var lo = Double.MAX_VALUE; var pop = 0.0; var wMax = 0.0
             var rainMm = 0.0; var snowMm = 0.0; var snowW = 0.0; var rainW = 0.0; var c = "Clear"
+            var wTempSum = 0.0; var wVolSum = 0.0
             for (it in items) {
                 val mm = it.getJSONObject("main")
                 hi = max(hi, mm.getDouble("temp_max")); lo = min(lo, mm.getDouble("temp_min"))
                 pop = max(pop, it.optDouble("pop", 0.0))
                 wMax = max(wMax, it.getJSONObject("wind").getDouble("speed"))
-                rainMm += it.optJSONObject("rain")?.optDouble("3h", 0.0) ?: 0.0
-                snowMm += it.optJSONObject("snow")?.optDouble("3h", 0.0) ?: 0.0
-                // Type from the provider's OWN rain/snow split: OpenWeather puts
-                // each slot's volume in rain{} or snow{} from its model. A surface-
-                // temperature threshold overruled it wrongly (Wed 2026-12-30: API
-                // said 120mm snow / 0 rain at +2..+3C, a +1C rule called it rain).
-                snowW += it.optJSONObject("snow")?.optDouble("3h", 0.0) ?: 0.0
-                rainW += it.optJSONObject("rain")?.optDouble("3h", 0.0) ?: 0.0
+                val r = it.optJSONObject("rain")?.optDouble("3h", 0.0) ?: 0.0
+                val sn = it.optJSONObject("snow")?.optDouble("3h", 0.0) ?: 0.0
+                rainMm += r; snowMm += sn
+                // Type per slot from the provider's condition ID (6xx = snow,
+                // 2xx-5xx = rain/thunderstorm), NOT from which volume bucket
+                // the model filed the water under: on 2026-12-29 OpenWeather
+                // bucketed a Sierra blizzard's whole day as rain{} while its
+                // own conditions (and NWS: Heavy Snow, Blizzard Warning) said
+                // snow. Volume split stays as the fallback for slots whose
+                // condition carries no precipitation class.
+                val wid = it.getJSONArray("weather").getJSONObject(0).optInt("id", 800)
+                val v = r + sn
+                when {
+                    wid in 600..699 -> snowW += v
+                    wid in 200..599 -> rainW += v
+                    else -> { snowW += sn; rainW += r }
+                }
+                if (v > 0.0) {
+                    val tC = if (imp) (mm.getDouble("temp") - 32.0) * 5.0 / 9.0 else mm.getDouble("temp")
+                    wTempSum += tC * v; wVolSum += v
+                }
                 if (localHour(it.getLong("dt")) == 12) c = it.getJSONArray("weather").getJSONObject(0).getString("main")
             }
+            // Cold override, rain->snow ONLY: a wet day whose precipitation
+            // falls at a volume-weighted mean of <= 2.5 C is snow on the
+            // ground whatever the model bucketed it as. Never flips snow to
+            // rain, so the 2026-12-30 case (provider snow at +2..+3 C) is
+            // untouched.
+            var isSnowDay = snowW >= rainW
+            if (!isSnowDay && wVolSum >= 2.0 && wTempSum / wVolSum <= 2.5) isSnowDay = true
             val cal = java.util.Calendar.getInstance()
             val parts = date.split("-").map { it.toInt() }
             cal.set(parts[0], parts[1] - 1, parts[2])
-            DayF(if (idx == 0) "TODAY" else dayNames[cal.get(java.util.Calendar.DAY_OF_WEEK) - 1],
+            date to DayF(dayNames[cal.get(java.util.Calendar.DAY_OF_WEEK) - 1],
                 hi.roundToInt(), lo.roundToInt(), c, (pop * 100).roundToInt(),
-                if (imp) (rainMm + snowMm) / 25.4 else rainMm + snowMm, snowW >= rainW,
+                if (imp) (rainMm + snowMm) / 25.4 else rainMm + snowMm, isSnowDay,
                 if (imp) wMax.roundToInt() else (wMax * 3.6).roundToInt())
         }
+        // TODAY must be the location's actual today. Late in the evening the
+        // forecast list no longer contains any of today's slots (the last one
+        // starts 21:00 local), so the first forecast group is TOMORROW —
+        // labeling it TODAY showed tomorrow's storm as today's rain
+        // (2026-12-29, Zephyr Cove). When that happens, synthesize today
+        // from the current-weather response and label forecast days by their
+        // real weekday.
+        val todayKey = localDateKey(System.currentTimeMillis() / 1000)
+        val days = mutableListOf<DayF>()
+        if (fcDays.firstOrNull()?.first != todayKey) {
+            val r1 = cur.optJSONObject("rain")?.optDouble("1h", 0.0) ?: 0.0
+            val s1 = cur.optJSONObject("snow")?.optDouble("1h", 0.0) ?: 0.0
+            val wSpd = cur.getJSONObject("wind").getDouble("speed")
+            days.add(DayF("TODAY", m.getDouble("temp_max").roundToInt(), m.getDouble("temp_min").roundToInt(),
+                cond, if (r1 + s1 > 0.0) 100 else 0,
+                if (imp) (r1 + s1) * 24.0 / 25.4 else (r1 + s1) * 24.0,
+                isSnowNow || s1 > r1,
+                if (imp) wSpd.roundToInt() else (wSpd * 3.6).roundToInt()))
+        }
+        days.addAll(fcDays.take(7 - days.size).mapIndexed { i, (_, d) ->
+            if (i == 0 && fcDays.firstOrNull()?.first == todayKey) d.copy(label = "TODAY") else d })
         val today = days.firstOrNull()
         val hourly = (0 until min(8, list.length())).map { list.getJSONObject(it).getJSONObject("main").getDouble("temp").roundToInt() }
         val hourSlots = (0 until min(8, list.length())).map { i ->
@@ -165,9 +207,20 @@ object Api {
             val r = it.optJSONObject("rain")?.optDouble("3h", 0.0) ?: 0.0
             val sn = it.optJSONObject("snow")?.optDouble("3h", 0.0) ?: 0.0
             val pv = if (imp) (r + sn) / 25.4 else r + sn
+            // Same rule as the day type: condition ID first (6xx snow,
+            // 2xx-5xx rain), volume split as fallback, freezing slot with
+            // precipitation counts as snow.
+            val wid = it.getJSONArray("weather").getJSONObject(0).optInt("id", 800)
+            val tRaw = it.getJSONObject("main").getDouble("temp")
+            val tC = if (imp) (tRaw - 32.0) * 5.0 / 9.0 else tRaw
+            val slotSnow = (r + sn) > 0.0 && when {
+                wid in 600..699 -> true
+                wid in 200..599 -> tC <= 0.5
+                else -> sn >= r
+            }
             HourSlot(localHour(it.getLong("dt")),
-                it.getJSONObject("main").getDouble("temp").roundToInt(), pv,
-                (r + sn) > 0.0 && sn >= r, (it.optDouble("pop", 0.0) * 100).roundToInt())
+                tRaw.roundToInt(), pv,
+                slotSnow, (it.optDouble("pop", 0.0) * 100).roundToInt())
         }
         Wx(
             place = cur.optString("name", fallbackName).ifBlank { fallbackName },
@@ -274,9 +327,9 @@ object Api {
     }
 }
 
-// The snowdrift man: 175 cm tall. Snow depth (from accumulated snowfall, 10:1)
+// The walker: 175 cm tall. In snow, the depth (accumulated snowfall, 10:1)
 // buries him to depth/175 of his height; the deeper it is, the slower and
-// harder he walks. Drawn only when there is a drift (>= 1 cm).
+// harder he walks. In rain he walks the disc under the falling rain.
 @Composable fun PrecipDisc(isSnow: Boolean, rateInPerDay: Double, modifier: Modifier = Modifier, depthCm: Float = 0f,
                            windMph: Float = 0f, windDirX: Float = 0f, manVisible: Boolean = false) {
     var t by remember { mutableStateOf(0L) }
@@ -648,12 +701,15 @@ class MainActivity : ComponentActivity() {
     val windMphEq = if (w.imp()) w.windMph.toFloat() else w.windMph / 1.609f
     val dirDeg = when (w.windDir) { "N" -> 270f; "NE" -> 315f; "E" -> 0f; "SE" -> 45f; "S" -> 90f; "SW" -> 135f; "W" -> 180f; else -> 225f }
     val windDirX = -cos(Math.toRadians(dirDeg.toDouble())).toFloat()
-    // The man is in the scene whenever the day brings snow at all: in DAY mode
-    // he stands in the falling snow from the first slot and sinks as the
-    // scrubber advances — not only once 1 cm has already piled up.
+    // The man is in the scene whenever there is weather to walk through:
+    // snow (he stands in it from the first slot and sinks as the scrubber
+    // advances) AND rain — a rain scene with nobody in it read as a bug
+    // (2026-12-29: "No human animation on a first screen").
     val daySnowCm = (if (w.imp()) w.hours.filter { it.isSnow }.sumOf { it.precip } * 25.4
                      else w.hours.filter { it.isSnow }.sumOf { it.precip }).toFloat()
-    val manVisible = if (week) depthCm >= 1f else daySnowCm >= 1f || depthCm >= 1f
+    val dayRain = w.hours.any { !it.isSnow && it.precip > 0.0 }
+    val manVisible = if (week) depthCm >= 1f || (!snow && rate > 0.0)
+                     else daySnowCm >= 1f || depthCm >= 1f || dayRain
     MetricScaffold({}) {
         PrecipDisc(isSnow = snow, rateInPerDay = rate, depthCm = depthCm, windMph = windMphEq, windDirX = windDirX, manVisible = manVisible)
         Text("Precipitation", color = Gold, fontSize = 24.sp, fontWeight = FontWeight.Bold)

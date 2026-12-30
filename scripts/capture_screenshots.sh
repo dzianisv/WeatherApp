@@ -59,25 +59,37 @@ section_y() {
 }
 snap_section() {
   local F=$1; local WANT=$2
-  for i in 1 2 3 4 5 6 7 8; do
+  # Phase 1: scroll down until the title is on screen. Slow swipes
+  # (900 ms) — the 300 ms drags flung the list and overshot every
+  # section in the v0.5.31 run 3.
+  for i in $(seq 1 10); do
     dismiss_anr
     adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1 || true
     adb pull /sdcard/ui.xml /tmp/ui.xml >/dev/null 2>&1 || true
     local Y=$(section_y "$WANT")
-    if [ -n "$Y" ]; then
-      if [ "$Y" -gt 500 ]; then
-        local D=$((Y - 350)); [ "$D" -gt 1100 ] && D=1100
-        adb shell input swipe 540 1400 540 $((1400 - D)) 300
-        sleep 2
-      fi
-      ensure_clean
-      adb shell screencap -p /sdcard/cap.png
-      adb pull /sdcard/cap.png "$F" >/dev/null 2>&1
-      return 0
-    fi
-    adb shell input swipe 540 1500 540 620 300
+    [ -n "$Y" ] && break
+    adb shell input swipe 540 1500 540 700 900
     sleep 2
   done
+  # Phase 2: frame the title near y=350, correcting both directions
+  # until a fresh dump proves it sits in [250, 800].
+  for i in 1 2 3 4; do
+    adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1 || true
+    adb pull /sdcard/ui.xml /tmp/ui.xml >/dev/null 2>&1 || true
+    local Y=$(section_y "$WANT")
+    if [ -z "$Y" ]; then
+      adb shell input swipe 540 700 540 1000 900; sleep 2; continue
+    fi
+    if [ "$Y" -ge 250 ] && [ "$Y" -le 800 ]; then break; fi
+    if [ "$Y" -gt 800 ]; then
+      local D=$((Y - 350)); [ "$D" -gt 900 ] && D=900
+      adb shell input swipe 540 1400 540 $((1400 - D)) 900
+    else
+      adb shell input swipe 540 700 540 $((1000 - Y)) 900
+    fi
+    sleep 2
+  done
+  ensure_clean
   adb shell screencap -p /sdcard/cap.png
   adb pull /sdcard/cap.png "$F" >/dev/null 2>&1
 }

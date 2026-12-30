@@ -420,7 +420,14 @@ object Api {
         // floating disc: cap + dark underside (no card box, as in the reference)
         val capColor = if (isSnow || rateInPerDay <= 0.0) Color.White else Blue
         val capH = if (isSnow) 2f * (discY - snowTopY) else 32f
-        drawOval(capColor, topLeft = Offset(cx - size.width * 0.38f, discY - capH / 2), size = androidx.compose.ui.geometry.Size(size.width * 0.76f, capH))
+        // Only the dome ABOVE the disc line is snow — the ellipse's lower
+        // half used to show under/inside the drift with the black underside
+        // wedge cutting across it ("what is that black crap inside?").
+        with(drawContext.canvas) {
+            save(); clipRect(0f, 0f, size.width, discY + 2f)
+            drawOval(capColor, topLeft = Offset(cx - size.width * 0.38f, discY - capH / 2), size = androidx.compose.ui.geometry.Size(size.width * 0.76f, capH))
+            restore()
+        }
         // Redraw the man clipped above the snow line, so no limb pokes through the drift.
         if (showMan) with(drawContext.canvas) {
             save(); clipRect(0f, 0f, size.width, snowTopY); drawChebuSprite(); restore()

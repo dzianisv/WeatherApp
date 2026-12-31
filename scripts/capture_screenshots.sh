@@ -183,6 +183,10 @@ adb pull /sdcard/anim1.mp4 captures/animation1.mp4 >/dev/null 2>&1 || true
 sleep 8
 dismiss_anr
 snap captures/cap-overview.png
+# Diagnostic: keep the UI hierarchy with the artifact — node bounds
+# show whether a section is composed off-screen or absent entirely.
+adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1
+adb pull /sdcard/ui.xml captures/ui-pass1.xml >/dev/null 2>&1 || true
 
 # The hour slider (v0.5.39): drag it right and shoot the scrubbed
 # state. The slider sits in the row whose label starts as "NOW ·";

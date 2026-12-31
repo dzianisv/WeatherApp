@@ -774,10 +774,12 @@ class MainActivity : ComponentActivity() {
             // screens (<600dp of content) drop the ski grid's second
             // row — all 8 resorts stay one tap away on the Ski screen.
             val compact = maxHeight < 600.dp
-            // Thinner type (v0.5.37, Den) bought ~30dp back: the budget
-            // drops to 348 and the cap rises to 400 — Cheburashka gets
-            // the difference on tall screens.
-            val sceneH = (maxHeight - 348.dp).coerceIn(100.dp, 400.dp)
+            // Calibrated across screens (v0.5.38): fixed blocks measure
+            // ~340dp compact / ~373dp full after the thinner type and
+            // spacer trims; budget 376 with an 88dp floor fits the
+            // 444dp emulator content area AND a 650dp mid phone, while
+            // tall phones still get 350-400dp of scene.
+            val sceneH = (maxHeight - 376.dp).coerceIn(88.dp, 400.dp)
             Column(Modifier.fillMaxSize()) {
             val windMphEq = if (w.imp()) w.windMph.toFloat() else w.windMph / 1.609f
             val dirDeg = when (w.windDir) { "N" -> 270f; "NE" -> 315f; "E" -> 0f; "SE" -> 45f; "S" -> 90f; "SW" -> 135f; "W" -> 180f; else -> 225f }
@@ -803,11 +805,11 @@ class MainActivity : ComponentActivity() {
                     }
                 }
             }
-            Spacer(Modifier.height(12.dp))
+            Spacer(Modifier.height(8.dp))
             CompactPrecip(w, depthCm)
-            Spacer(Modifier.height(10.dp))
+            Spacer(Modifier.height(8.dp))
             CompactWindAir(w)
-            Spacer(Modifier.height(10.dp))
+            Spacer(Modifier.height(8.dp))
             CompactSki(skiData, units, compact = compact, onRetry = { skiData = null; skiNonce++ },
                 onOpenScreen = { showSki = true }) { r ->
                 isGps = false; saveCity(r.lat, r.lon, r.name); loadLatLon(r.lat, r.lon, r.name)

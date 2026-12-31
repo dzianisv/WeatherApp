@@ -16,6 +16,8 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -635,14 +637,19 @@ class MainActivity : ComponentActivity() {
     }
 
     var units by remember { mutableStateOf(prefs.getString("units", "imperial") ?: "imperial") }
-    var showSki by remember { mutableStateOf(false) }
+    // Two slides (v0.5.39, Den): the one-screen weather, and the Ski
+    // Pack back on its own slider screen as it was before.
+    val pagerState = rememberPagerState(pageCount = { 2 })
+    // Hour scrubber (v0.5.39, Den missed it): null = LIVE conditions;
+    // a value = the hour slot the scene and precip block are showing.
+    var scrubIdx by remember { mutableStateOf<Int?>(null) }
     var lastTarget by remember { mutableStateOf<Triple<Double, Double, String>?>(null) }
     var skiData by remember { mutableStateOf<List<Pair<Resort, Wx>>?>(null) }
     var isGps by remember { mutableStateOf(true) }
     var hourIdx by remember { mutableStateOf(0) }
     var skiNonce by remember { mutableStateOf(0) }
     fun loadLatLon(lat: Double, lon: Double, name: String) {
-        lastTarget = Triple(lat, lon, name); hourIdx = 0
+        lastTarget = Triple(lat, lon, name); hourIdx = 0; scrubIdx = null
         val u = units
         scope.launch {
             error = null
@@ -726,24 +733,6 @@ class MainActivity : ComponentActivity() {
         return
     }
 
-    if (showSki) {
-        // Skiing keeps its own screen (Den, 2026-12-30) — the main
-        // screen stays one-screen-no-scroll; this one may scroll.
-        LaunchedEffect(skiNonce) {
-            if (skiData == null) {
-                val u = units
-                skiData = try {
-                    RESORTS.map { r -> async { r to Api.load(r.lat, r.lon, r.name, u) } }.awaitAll()
-                } catch (e: Exception) { emptyList() }
-            }
-        }
-        SkiScreen(skiData, units, tempCOf(w), w.isSnow,
-            onBack = { showSki = false },
-            onRetry = { skiData = null; skiNonce++ },
-            onOpen = { r -> showSki = false; isGps = false; saveCity(r.lat, r.lon, r.name); loadLatLon(r.lat, r.lon, r.name) })
-        return
-    }
-
     Column(Modifier.fillMaxSize().background(Bg).statusBarsPadding()) {
         // The top band: the current temperature always visible — the
         // sections below scroll, it stays. (Cheburashka himself lives
@@ -758,42 +747,72 @@ class MainActivity : ComponentActivity() {
             Text("Search city", color = Gold, fontSize = 14.sp, modifier = Modifier.clickable { showSearch = true })
         }
         UnitsToggle(units) { onUnitsChange(it) }
-        // ONE screen, NO scroll (Den, 2026-12-30, correcting the scroll
-        // consolidation): everything fits the viewport at once — the
-        // animated scene (flexible height), today's temperature, the
-        // week strip (temperature per day), precipitation, wind & air
-        // quality, and the ski grid. The hourly graphs and scrubbers
-        // are gone; the numbers stay.
-        BoxWithConstraints(Modifier.weight(1f).padding(horizontal = 20.dp)) {
-            // The scene's height is computed, not weighted (v0.5.35):
-            // whatever the fixed blocks below don't need, bounded so
-            // the layout can neither starve the scene on a short
-            // screen nor overflow it. The fixed blocks measure ~380dp
-            // (calibrated on the v0.5.35 capture, where a 330dp budget
-            // overflowed by exactly the ski grid's height). Short
-            // screens (<600dp of content) drop the ski grid's second
-            // row — all 8 resorts stay one tap away on the Ski screen.
-            val compact = maxHeight < 600.dp
-            // Calibrated across screens (v0.5.38): fixed blocks measure
-            // ~340dp compact / ~373dp full after the thinner type and
-            // spacer trims; budget 376 with an 88dp floor fits the
-            // 444dp emulator content area AND a 650dp mid phone, while
-            // tall phones still get 350-400dp of scene.
-            val sceneH = (maxHeight - 376.dp).coerceIn(88.dp, 400.dp)
+        // Two slides (v0.5.39, Den): slide 1 is the ONE screen, NO
+        // scroll — scene, hour slider, week strip, precipitation,
+        // wind & air, all visible at once. Slide 2 is the Ski Pack on
+        // its own slider screen again, as it was before. The header
+        // (temperature always visible) and the toggle stay pinned.
+        HorizontalPager(state = pagerState, modifier = Modifier.weight(1f)) { page ->
+        if (page == 1) {
+            SkiScreen(skiData, units, tempCOf(w), w.isSnow, embedded = true,
+                onBack = { scope.launch { pagerState.animateScrollToPage(0) } },
+                onRetry = { skiData = null; skiNonce++ },
+                onOpen = { r -> isGps = false; saveCity(r.lat, r.lon, r.name); loadLatLon(r.lat, r.lon, r.name)
+                    scope.launch { pagerState.animateScrollToPage(0) } })
+        } else {
+        BoxWithConstraints(Modifier.fillMaxSize().padding(horizontal = 20.dp)) {
+            // Scene budget (v0.5.39): the ski grid left for its own
+            // slide and the hour slider came back — fixed blocks now
+            // measure ~325dp; budget 336 with an 88dp floor fits the
+            // short emulator, tall phones hit the 400dp cap.
+            val sceneH = (maxHeight - 336.dp).coerceIn(88.dp, 400.dp)
             Column(Modifier.fillMaxSize()) {
             val windMphEq = if (w.imp()) w.windMph.toFloat() else w.windMph / 1.609f
             val dirDeg = when (w.windDir) { "N" -> 270f; "NE" -> 315f; "E" -> 0f; "SE" -> 45f; "S" -> 90f; "SW" -> 135f; "W" -> 180f; else -> 225f }
             val windDirX = -cos(Math.toRadians(dirDeg.toDouble())).toFloat()
+            // The hour slider (back, Den missed it): scrubbing picks
+            // an hour slot and the scene, Cheburashka's outfit and
+            // the precipitation block all follow that hour — the
+            // drift depth accumulates up to it. LIVE = current
+            // conditions, exactly as before. Formulas are the old
+            // PrecipPage ones (rate = slot precip x8, depth = the
+            // accumulated sum), so it behaves as Den remembers.
+            val nowIdx = if (w.hours.isEmpty()) 0 else {
+                val h = java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY)
+                w.hours.indexOfLast { it.hour <= h }.coerceAtLeast(0)
+            }
+            val slot = scrubIdx?.let { w.hours.getOrNull(it) }
             val daySnowCm = (if (w.imp()) w.hours.filter { it.isSnow }.sumOf { it.precip } * 25.4
                              else w.hours.filter { it.isSnow }.sumOf { it.precip }).toFloat()
-            val depthCm = if (w.isSnow) daySnowCm else 0f
-            PrecipDisc(isSnow = w.isSnow, rateInPerDay = w.precipInPerDay, depthCm = depthCm,
-                windMph = windMphEq, windDirX = windDirX, manVisible = true,
-                imperial = w.imp(), tempC = tempCOf(w), modifier = Modifier.fillMaxWidth().height(sceneH))
-            // No description row under the scene (v0.5.34/36): the
-            // header already shows the description and now also H/L —
-            // every duplicated row starved the scene or, worse,
-            // overflowed the screen (v0.5.35 lost the ski grid).
+            val liveDepthCm = if (w.isSnow) daySnowCm else 0f
+            val effDepthCm = if (slot != null) {
+                val upto = w.hours.take((scrubIdx ?: 0) + 1).filter { it.isSnow }.sumOf { it.precip }
+                (if (w.imp()) upto * 25.4 else upto).toFloat()
+            } else liveDepthCm
+            val sceneSnow = slot?.isSnow ?: w.isSnow
+            val sceneRate = slot?.let { it.precip * 8 } ?: w.precipInPerDay
+            val sceneTempC = slot?.let { if (w.imp()) (it.temp - 32) * 5.0 / 9.0 else it.temp.toDouble() } ?: tempCOf(w)
+            val dayRain = w.hours.any { !it.isSnow && it.precip > 0.0 }
+            val sceneMan = if (slot != null) daySnowCm >= 1f || effDepthCm >= 1f || dayRain else true
+            PrecipDisc(isSnow = sceneSnow, rateInPerDay = sceneRate, depthCm = effDepthCm,
+                windMph = windMphEq, windDirX = windDirX, manVisible = sceneMan,
+                imperial = w.imp(), tempC = sceneTempC, modifier = Modifier.fillMaxWidth().height(sceneH))
+            if (w.hours.isNotEmpty()) {
+                Row(Modifier.fillMaxWidth().padding(top = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+                    val lbl = slot?.let { "%02d:00".format(it.hour) } ?: "NOW"
+                    val tmp = slot?.temp ?: w.temp
+                    Text("$lbl · $tmp${w.tU()}", color = if (slot != null) Gold else Grey, fontSize = 13.sp,
+                        fontWeight = FontWeight.Medium, modifier = Modifier.width(104.dp))
+                    Slider(value = (scrubIdx ?: nowIdx).toFloat(),
+                        onValueChange = { val i = it.roundToInt(); scrubIdx = if (i == nowIdx) null else i },
+                        valueRange = 0f..(w.hours.size - 1).toFloat(),
+                        steps = (w.hours.size - 2).coerceAtLeast(0),
+                        colors = SliderDefaults.colors(thumbColor = Gold, activeTrackColor = Gold, inactiveTrackColor = Grey),
+                        modifier = Modifier.weight(1f))
+                    if (slot != null) Text("LIVE", color = Gold, fontSize = 12.sp,
+                        modifier = Modifier.clickable { scrubIdx = null }.padding(start = 8.dp))
+                }
+            }
             Spacer(Modifier.height(6.dp))
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                 w.days.forEach { d ->
@@ -806,15 +825,18 @@ class MainActivity : ComponentActivity() {
                 }
             }
             Spacer(Modifier.height(8.dp))
-            CompactPrecip(w, depthCm)
+            CompactPrecip(w, effDepthCm, slot = slot)
             Spacer(Modifier.height(8.dp))
             CompactWindAir(w)
-            Spacer(Modifier.height(8.dp))
-            CompactSki(skiData, units, compact = compact, onRetry = { skiData = null; skiNonce++ },
-                onOpenScreen = { showSki = true }) { r ->
-                isGps = false; saveCity(r.lat, r.lon, r.name); loadLatLon(r.lat, r.lon, r.name)
             }
-            Spacer(Modifier.height(6.dp))
+        }
+        }
+        }
+        Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), horizontalArrangement = Arrangement.Center) {
+            for (i in 0..1) {
+                Box(Modifier.padding(horizontal = 4.dp).size(8.dp)
+                    .background(if (pagerState.currentPage == i) Gold else Grey, RoundedCornerShape(50))
+                    .clickable { scope.launch { pagerState.animateScrollToPage(i) } })
             }
         }
         Text("Live data · OpenWeatherMap", color = Grey, fontSize = 11.sp, modifier = Modifier.align(Alignment.CenterHorizontally).padding(bottom = 8.dp))
@@ -837,15 +859,20 @@ class MainActivity : ComponentActivity() {
 }
 
 // Compact precipitation block for the one-screen layout: today's
-// rate / chance / type, plus the snow depth when there is one.
-@Composable fun CompactPrecip(w: Wx, depthCm: Float) {
+// rate / chance / type, plus the snow depth when there is one. When
+// the hour slider is scrubbed (slot != null) the block shows that
+// hour instead, with the old PrecipPage rate formula.
+@Composable fun CompactPrecip(w: Wx, depthCm: Float, slot: HourSlot? = null) {
+    val rate = slot?.let { it.precip * 8 } ?: w.precipInPerDay
+    val pop = slot?.popPct ?: w.popPct
+    val snow = slot?.isSnow ?: w.isSnow
     Column(Modifier.fillMaxWidth()) {
         Text("PRECIPITATION", color = Gold, fontSize = 12.sp, fontWeight = FontWeight.Medium)
         Spacer(Modifier.height(4.dp))
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            MiniStat("RATE", if (w.imp()) String.format("%.2f IN/DAY", w.precipInPerDay) else String.format("%.1f MM/DAY", w.precipInPerDay), highlight = true)
-            MiniStat("CHANCE", "${w.popPct}%")
-            MiniStat("TYPE", if (w.isSnow) "SNOW" else if (w.precipInPerDay > 0) "RAIN" else "NONE")
+            MiniStat("RATE", if (w.imp()) String.format("%.2f IN/DAY", rate) else String.format("%.1f MM/DAY", rate), highlight = true)
+            MiniStat("CHANCE", "$pop%")
+            MiniStat("TYPE", if (snow) "SNOW" else if (rate > 0) "RAIN" else "NONE")
             if (depthCm >= 1f) MiniStat("SNOW DEPTH",
                 if (w.imp()) String.format("%.0f IN · %s", depthCm / 2.54f, snowLevel(depthCm))
                 else String.format("%.0f CM · %s", depthCm, snowLevel(depthCm)), highlight = true)
@@ -1087,7 +1114,7 @@ class MainActivity : ComponentActivity() {
 // MOUNTAIN BIKE when the mountains average +10 °C or warmer, in his
 // winter coat otherwise.
 @Composable fun SkiScreen(data: List<Pair<Resort, Wx>>?, units: String, fallbackTempC: Double, currentSnow: Boolean,
-                          onBack: () -> Unit, onRetry: () -> Unit = {}, onOpen: (Resort) -> Unit) {
+                          onBack: () -> Unit, onRetry: () -> Unit = {}, onOpen: (Resort) -> Unit, embedded: Boolean = false) {
     val avgTempC = data?.takeIf { it.isNotEmpty() }
         ?.map { (_, rw) -> if (rw.units == "imperial") (rw.temp - 32) * 5.0 / 9.0 else rw.temp.toDouble() }
         ?.average()
@@ -1102,8 +1129,8 @@ class MainActivity : ComponentActivity() {
         board -> "Snow on the ground — a snowboard day."
         else -> "Cold and dry — no fresh snow today."
     }
-    Column(Modifier.fillMaxSize().background(Bg).statusBarsPadding().padding(horizontal = 20.dp)) {
-        Text("← Back", color = Blue, fontSize = 16.sp, modifier = Modifier.padding(top = 12.dp, bottom = 4.dp).clickable { onBack() })
+    Column(Modifier.fillMaxSize().background(Bg).then(if (embedded) Modifier else Modifier.statusBarsPadding()).padding(horizontal = 20.dp)) {
+        Text(if (embedded) "← Weather" else "← Back", color = Blue, fontSize = 16.sp, modifier = Modifier.padding(top = 12.dp, bottom = 4.dp).clickable { onBack() })
         Text("Ski Pack", color = Gold, fontSize = 24.sp, fontWeight = FontWeight.Bold)
         Text("Tahoe resorts · new snow is a 10:1 estimate from live precipitation", color = Grey, fontSize = 12.sp)
         ChebuFigure(fallbackTempC, height = 190.dp, outfitRes = heroRes)

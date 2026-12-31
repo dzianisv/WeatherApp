@@ -178,30 +178,41 @@ adb shell screenrecord --size 540x960 --time-limit 6 /sdcard/anim1.mp4 >/dev/nul
 adb pull /sdcard/anim1.mp4 captures/animation1.mp4 >/dev/null 2>&1 || true
 
 # v0.5.32: the app is ONE screen with no scroll (Den) — the overview
-# shot above IS the whole app. Wait for the ski grid to load, then
+# shot above IS the whole app. Wait for the ski data to load, then
 # take the definitive full-screen shot.
 sleep 8
 dismiss_anr
 snap captures/cap-overview.png
 
-# The Ski screen (v0.5.33): open it from the main screen's ski block.
+# The hour slider (v0.5.39): drag it right and shoot the scrubbed
+# state. The slider sits in the row whose label starts as "NOW ·";
+# find that row's y from the dump and drag along it.
 adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1
 adb pull /sdcard/ui.xml /tmp/ui.xml >/dev/null 2>&1
-TAPSKI=$(python3 - <<'PY'
+SLIDER=$(python3 - <<'PY'
 import re
 xml = open('/tmp/ui.xml').read()
-m = re.search(r'text="Open ›"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', xml)
+m = re.search(r'text="NOW[^"]*"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', xml)
 if m:
-    print((int(m.group(1)) + int(m.group(3))) // 2, (int(m.group(2)) + int(m.group(4))) // 2)
+    print((int(m.group(2)) + int(m.group(4))) // 2)
 else:
-    print(950, 1750)
+    print(880)
 PY
 )
-adb shell input tap $TAPSKI
-sleep 6
+adb shell input draganddrop 480 $SLIDER 830 $SLIDER 400
+sleep 2
+dismiss_anr
+snap captures/cap-slider.png
+adb shell input draganddrop 830 $SLIDER 300 $SLIDER 400
+sleep 1
+
+# The Ski Pack is slide 2 of the pager (v0.5.39): swipe left to it,
+# shoot, swipe back.
+adb shell input swipe 900 1100 200 1100 300
+sleep 4
 dismiss_anr
 snap captures/cap-ski-screen.png
-adb shell input keyevent 4
+adb shell input swipe 200 1100 900 1100 300
 sleep 2
 
 # Search opens from the pinned header.

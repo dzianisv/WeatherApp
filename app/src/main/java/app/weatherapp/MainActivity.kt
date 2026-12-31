@@ -7,8 +7,13 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.core.animateColorAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -27,8 +32,13 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -55,12 +65,14 @@ val Grey = Color(0xFFAAAAAA)
 
 data class DayF(val label: String, val high: Int, val low: Int, val cond: String,
                 val popPct: Int, val precipInPerDay: Double, val isSnow: Boolean, val windMax: Int)
-data class HourSlot(val hour: Int, val temp: Int, val precip: Double, val isSnow: Boolean, val popPct: Int)
+data class HourSlot(val hour: Int, val temp: Int, val precip: Double, val isSnow: Boolean, val popPct: Int,
+                    val dayIdx: Int = 0, val dayLabel: String = "")
 data class Wx(val place: String, val temp: Int, val feels: Int, val high: Int, val low: Int,
               val humidity: Int, val dewPoint: Int, val pressure: Int, val visibilityMi: Double,
               val windMph: Int, val gustMph: Int, val windDir: String, val cond: String,
               val desc: String, val popPct: Int, val precipInPerDay: Double, val isSnow: Boolean,
-              val aqi: String, val days: List<DayF>, val hourlyTemps: List<Int>, val hours: List<HourSlot>, val units: String = "imperial")
+              val aqi: String, val days: List<DayF>, val hourlyTemps: List<Int>, val hours: List<HourSlot>,
+              val slots: List<HourSlot> = emptyList(), val units: String = "imperial")
 
 fun getJson(url: String): JSONObject {
     val c = URL(url).openConnection() as HttpURLConnection
@@ -212,7 +224,7 @@ object Api {
         }
         val today = days.firstOrNull()
         val hourly = (0 until min(8, list.length())).map { list.getJSONObject(it).getJSONObject("main").getDouble("temp").roundToInt() }
-        val hourSlots = (0 until min(8, list.length())).map { i ->
+        fun mkSlot(i: Int): HourSlot {
             val it = list.getJSONObject(i)
             val r = it.optJSONObject("rain")?.optDouble("3h", 0.0) ?: 0.0
             val sn = it.optJSONObject("snow")?.optDouble("3h", 0.0) ?: 0.0
@@ -228,9 +240,24 @@ object Api {
                 wid in 200..599 -> tC <= 0.5
                 else -> sn >= r
             } || (i == 0 && isSnowNow))
-            HourSlot(localHour(it.getLong("dt")),
+            return HourSlot(localHour(it.getLong("dt")),
                 tRaw.roundToInt(), pv,
                 slotSnow, (it.optDouble("pop", 0.0) * 100).roundToInt())
+        }
+        val hourSlots = (0 until min(8, list.length())).map { mkSlot(it) }
+        // The unified timeline: EVERY forecast slot (5 days, 3-hourly),
+        // each tagged with its day, so ONE slider scrubs hours and days.
+        val dateToIdx = mutableMapOf<String, Int>()
+        if (fcDays.firstOrNull()?.first != todayKey) {
+            dateToIdx[todayKey] = 0
+            fcDays.forEachIndexed { i, (k, _) -> dateToIdx[k] = i + 1 }
+        } else {
+            fcDays.forEachIndexed { i, (k, _) -> dateToIdx[k] = i }
+        }
+        val allSlots = (0 until list.length()).map { i ->
+            val di = (dateToIdx[localDateKey(list.getJSONObject(i).getLong("dt"))] ?: 0)
+                .coerceIn(0, max(0, days.size - 1))
+            mkSlot(i).copy(dayIdx = di, dayLabel = days.getOrNull(di)?.label ?: "")
         }
         Wx(
             place = cur.optString("name", fallbackName).ifBlank { fallbackName },
@@ -244,7 +271,8 @@ object Api {
             windDir = dirName(cur.getJSONObject("wind").optDouble("deg", 0.0)),
             cond = cond, desc = w0.getString("description").replaceFirstChar { it.uppercase() },
             popPct = today?.popPct ?: 0, precipInPerDay = today?.precipInPerDay ?: 0.0,
-            isSnow = today?.isSnow ?: isSnowNow, aqi = aqi, days = days, hourlyTemps = hourly, hours = hourSlots, units = units)
+            isSnow = today?.isSnow ?: isSnowNow, aqi = aqi, days = days, hourlyTemps = hourly, hours = hourSlots,
+            slots = allSlots, units = units)
     }
 
     data class City(val name: String, val sub: String, val lat: Double, val lon: Double)
@@ -765,7 +793,7 @@ class MainActivity : ComponentActivity() {
             // slide and the hour slider came back — fixed blocks now
             // measure ~325dp; budget 336 with an 88dp floor fits the
             // short emulator, tall phones hit the 400dp cap.
-            val sceneH = (maxHeight - 336.dp).coerceIn(88.dp, 400.dp)
+            val sceneH = (maxHeight - 348.dp).coerceIn(88.dp, 400.dp)
             Column(Modifier.fillMaxSize()) {
             val windMphEq = if (w.imp()) w.windMph.toFloat() else w.windMph / 1.609f
             val dirDeg = when (w.windDir) { "N" -> 270f; "NE" -> 315f; "E" -> 0f; "SE" -> 45f; "S" -> 90f; "SW" -> 135f; "W" -> 180f; else -> 225f }
@@ -777,48 +805,59 @@ class MainActivity : ComponentActivity() {
             // conditions, exactly as before. Formulas are the old
             // PrecipPage ones (rate = slot precip x8, depth = the
             // accumulated sum), so it behaves as Den remembers.
-            val nowIdx = if (w.hours.isEmpty()) 0 else {
+            val slots = if (w.slots.isNotEmpty()) w.slots else w.hours
+            val nowIdx = if (slots.isEmpty()) 0 else {
                 val h = java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY)
-                w.hours.indexOfLast { it.hour <= h }.coerceAtLeast(0)
+                slots.indexOfLast { it.dayIdx == 0 && it.hour <= h }.coerceAtLeast(0)
             }
-            val slot = scrubIdx?.let { w.hours.getOrNull(it) }
-            val daySnowCm = (if (w.imp()) w.hours.filter { it.isSnow }.sumOf { it.precip } * 25.4
-                             else w.hours.filter { it.isSnow }.sumOf { it.precip }).toFloat()
+            val slot = scrubIdx?.let { slots.getOrNull(it) }
+            val daySnowCm = (if (w.imp()) slots.filter { it.dayIdx == 0 && it.isSnow }.sumOf { it.precip } * 25.4
+                             else slots.filter { it.dayIdx == 0 && it.isSnow }.sumOf { it.precip }).toFloat()
             val liveDepthCm = if (w.isSnow) daySnowCm else 0f
             val effDepthCm = if (slot != null) {
-                val upto = w.hours.take((scrubIdx ?: 0) + 1).filter { it.isSnow }.sumOf { it.precip }
+                val upto = slots.take((scrubIdx ?: 0) + 1).filter { it.isSnow }.sumOf { it.precip }
                 (if (w.imp()) upto * 25.4 else upto).toFloat()
             } else liveDepthCm
             val sceneSnow = slot?.isSnow ?: w.isSnow
             val sceneRate = slot?.let { it.precip * 8 } ?: w.precipInPerDay
             val sceneTempC = slot?.let { if (w.imp()) (it.temp - 32) * 5.0 / 9.0 else it.temp.toDouble() } ?: tempCOf(w)
-            val dayRain = w.hours.any { !it.isSnow && it.precip > 0.0 }
+            // Scrubbing glides: rate and temperature tween to the picked
+            // moment instead of jumping.
+            val animRate by animateFloatAsState(sceneRate.toFloat(), animationSpec = tween(450), label = "rate")
+            val animTempC by animateFloatAsState(sceneTempC.toFloat(), animationSpec = tween(450), label = "tempC")
+            val dayRain = slots.any { it.dayIdx == 0 && !it.isSnow && it.precip > 0.0 }
             val sceneMan = if (slot != null) daySnowCm >= 1f || effDepthCm >= 1f || dayRain else true
-            PrecipDisc(isSnow = sceneSnow, rateInPerDay = sceneRate, depthCm = effDepthCm,
+            PrecipDisc(isSnow = sceneSnow, rateInPerDay = animRate.toDouble(), depthCm = effDepthCm,
                 windMph = windMphEq, windDirX = windDirX, manVisible = sceneMan,
-                imperial = w.imp(), tempC = sceneTempC, modifier = Modifier.fillMaxWidth().height(sceneH))
-            if (w.hours.isNotEmpty()) {
-                Row(Modifier.fillMaxWidth().padding(top = 2.dp), verticalAlignment = Alignment.CenterVertically) {
-                    val lbl = slot?.let { "%02d:00".format(it.hour) } ?: "NOW"
-                    val tmp = slot?.temp ?: w.temp
-                    Text("$lbl · $tmp${w.tU()}", color = if (slot != null) Gold else Grey, fontSize = 13.sp,
-                        fontWeight = FontWeight.Medium, modifier = Modifier.width(104.dp))
-                    Slider(value = (scrubIdx ?: nowIdx).toFloat(),
-                        onValueChange = { val i = it.roundToInt(); scrubIdx = if (i == nowIdx) null else i },
-                        valueRange = 0f..(w.hours.size - 1).toFloat(),
-                        steps = (w.hours.size - 2).coerceAtLeast(0),
-                        colors = SliderDefaults.colors(thumbColor = Gold, activeTrackColor = Gold,
-                            inactiveTrackColor = Color(0xFF4A4A52),
-                            activeTickColor = Color.Transparent, inactiveTickColor = Color.Transparent),
-                        modifier = Modifier.weight(1f))
-                    if (slot != null) Text("LIVE", color = Gold, fontSize = 12.sp,
-                        modifier = Modifier.clickable { scrubIdx = null }.padding(start = 8.dp))
+                imperial = w.imp(), tempC = animTempC.toDouble(), modifier = Modifier.fillMaxWidth().height(sceneH))
+            if (slots.isNotEmpty()) {
+                Column(Modifier.fillMaxWidth().padding(top = 2.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        val lbl = slot?.let { "${it.dayLabel} · %02d:00".format(it.hour) } ?: "NOW"
+                        val tmp = slot?.temp ?: w.temp
+                        Text("$lbl · $tmp${w.tU()}", color = if (slot != null) Gold else Grey, fontSize = 15.sp,
+                            fontWeight = FontWeight.Bold, modifier = Modifier.width(196.dp))
+                        Spacer(Modifier.weight(1f))
+                        if (slot != null) Text("LIVE", color = Gold, fontSize = 13.sp, fontWeight = FontWeight.Bold,
+                            modifier = Modifier.clickable { scrubIdx = null })
+                    }
+                    TimelineSlider(slots = slots, value = scrubIdx ?: nowIdx,
+                        onValue = { i -> scrubIdx = if (i == nowIdx) null else i },
+                        modifier = Modifier.fillMaxWidth())
                 }
             }
             Spacer(Modifier.height(6.dp))
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                w.days.forEach { d ->
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                w.days.forEachIndexed { di, d ->
+                    val sel = slot != null && slot.dayIdx == di
+                    val colBg by animateColorAsState(if (sel) Gold.copy(alpha = 0.16f) else Color.Transparent, label = "dayhl")
+                    Column(horizontalAlignment = Alignment.CenterHorizontally,
+                        modifier = Modifier.clip(RoundedCornerShape(8.dp)).background(colBg)
+                            .clickable {
+                                val noon = slots.indexOfFirst { it.dayIdx == di && it.hour >= 12 }
+                                val target = if (noon >= 0) noon else slots.indexOfFirst { s -> s.dayIdx == di }
+                                if (target >= 0) scrubIdx = if (target == nowIdx) null else target
+                            }.padding(horizontal = 6.dp, vertical = 2.dp)) {
                         Text(d.label, color = GoldDim, fontSize = 10.sp)
                         Text(when { d.isSnow -> "❄"; d.cond == "Rain" -> "🌧"; d.cond == "Clouds" -> "☁"; else -> "☀" }, fontSize = 15.sp)
                         Text("${d.high}°", color = Gold, fontWeight = FontWeight.Medium, fontSize = 14.sp)
@@ -864,6 +903,55 @@ class MainActivity : ComponentActivity() {
 // rate / chance / type, plus the snow depth when there is one. When
 // the hour slider is scrubbed (slot != null) the block shows that
 // hour instead, with the old PrecipPage rate formula.
+// One thin timeline for the whole forecast: hours flow into days on a
+// single track. Day boundaries are ticked and labeled, the picked
+// day + hour reads out above the track, and the week strip highlights
+// the picked day — Den, 2026-12-30: one slider for hours AND days,
+// thinner, and you must SEE which day you picked.
+@Composable fun TimelineSlider(slots: List<HourSlot>, value: Int, onValue: (Int) -> Unit, modifier: Modifier = Modifier) {
+    if (slots.size < 2) return
+    var dragging by remember { mutableStateOf(false) }
+    val thumbR by animateFloatAsState(if (dragging) 11f else 8.5f, animationSpec = tween(160), label = "thumbR")
+    val bounds = remember(slots) { slots.indices.filter { it > 0 && slots[it].dayIdx != slots[it - 1].dayIdx } }
+    BoxWithConstraints(modifier.height(38.dp).semantics { contentDescription = "Time slider" }) {
+        val widthDp = maxWidth
+        Canvas(Modifier.fillMaxSize().pointerInput(slots.size) {
+            val padPx = 10.dp.toPx()
+            fun idxAt(x: Float) = ((x - padPx) / (size.width - 2 * padPx) * (slots.size - 1)).roundToInt().coerceIn(0, slots.size - 1)
+            awaitEachGesture {
+                val down = awaitFirstDown(requireUnconsumed = false)
+                dragging = true
+                onValue(idxAt(down.position.x))
+                do {
+                    val ev = awaitPointerEvent()
+                    val ch = ev.changes.firstOrNull()
+                    if (ch != null && ch.pressed) { onValue(idxAt(ch.position.x)); ch.consume() }
+                } while (ch != null && ch.pressed)
+                dragging = false
+            }
+        }) {
+            val pad = 10.dp.toPx()
+            val cy = 12.dp.toPx()
+            fun xAt(frac: Float) = pad + frac * (size.width - 2 * pad)
+            val tx = xAt(value.toFloat() / (slots.size - 1))
+            drawLine(Color(0xFF3A3A42), Offset(pad, cy), Offset(size.width - pad, cy), strokeWidth = 3.dp.toPx(), cap = StrokeCap.Round)
+            drawLine(Gold, Offset(pad, cy), Offset(tx, cy), strokeWidth = 3.dp.toPx(), cap = StrokeCap.Round)
+            for (b in bounds) {
+                val bx = xAt(b.toFloat() / (slots.size - 1))
+                drawLine(Color(0xFF8A8A92), Offset(bx, cy - 5.dp.toPx()), Offset(bx, cy + 5.dp.toPx()), strokeWidth = 2.dp.toPx())
+            }
+            drawCircle(Gold, radius = thumbR.dp.toPx(), center = Offset(tx, cy))
+            drawCircle(Bg, radius = 3.2.dp.toPx(), center = Offset(tx, cy))
+        }
+        for (b in bounds) {
+            val frac = b.toFloat() / (slots.size - 1)
+            val lx = (10.dp + frac * (widthDp - 20.dp) - 10.dp).coerceIn(0.dp, widthDp - 26.dp)
+            Text(slots[b].dayLabel.take(3), color = Grey, fontSize = 8.sp,
+                modifier = Modifier.offset(x = lx, y = 25.dp))
+        }
+    }
+}
+
 @Composable fun CompactPrecip(w: Wx, depthCm: Float, slot: HourSlot? = null) {
     val rate = slot?.let { it.precip * 8 } ?: w.precipInPerDay
     val pop = slot?.popPct ?: w.popPct

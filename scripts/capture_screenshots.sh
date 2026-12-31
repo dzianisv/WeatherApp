@@ -192,9 +192,11 @@ adb pull /sdcard/ui.xml /tmp/ui.xml >/dev/null 2>&1
 SLIDER=$(python3 - <<'PY'
 import re
 xml = open('/tmp/ui.xml').read()
-m = re.search(r'text="NOW[^"]*"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', xml)
+m = re.search(r'content-desc="Time slider"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', xml)
 if m:
-    print((int(m.group(2)) + int(m.group(4))) // 2)
+    # track sits 12dp into the 38dp slider box: ~19% below its top
+    top, bot = int(m.group(2)), int(m.group(4))
+    print(top + int((bot - top) * 0.32))
 else:
     print(880)
 PY

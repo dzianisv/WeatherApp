@@ -295,3 +295,38 @@ disable_launcher
 snap captures/cap-overview-snow.png
 ls -la captures/
 
+
+# SMOKE GATE (PRD release requirement, Den 2026-12-30): the main
+# screen must contain every block, composed and on-screen. A build
+# that fails this is deleted, never promoted. The verdict lands in
+# captures/smoke.txt and in the run log.
+python3 - <<'PY'
+import xml.etree.ElementTree as ET, sys
+try:
+    tree = ET.parse('captures/ui-pass1.xml')
+except Exception as e:
+    open('captures/smoke.txt', 'w').write(f"SMOKE FAIL: no UI dump ({e})\n")
+    print("SMOKE FAIL: no UI dump"); sys.exit(0)
+nodes = [(n.get('text', ''), n.get('content-desc', ''), n.get('bounds', '')) for n in tree.getroot().iter('node')]
+texts = [t for t, d, b in nodes if t]
+def has(label):
+    return any(t == label for t in texts)
+def on_screen(label):
+    for t, d, b in nodes:
+        if t == label and b:
+            ys = [int(x) for x in b.replace('][', ',').strip('[]').split(',')]
+            return ys[3] <= 1920
+    return False
+checks = {
+    "PRECIPITATION block": has("PRECIPITATION") and on_screen("PRECIPITATION"),
+    "WIND & AIR block": has("WIND & AIR") and on_screen("WIND & AIR"),
+    "RATE stat": has("RATE"),
+    "VISIBILITY stat": has("VISIBILITY"),
+    "Time slider": any(d == "Time slider" for t, d, b in nodes),
+    "5+ day columns": sum(1 for t in texts if t in ("TODAY", "MON", "TUE", "WED", "THU", "FRI", "SAT", "SUN")) >= 5,
+}
+lines = [("PASS " if ok else "FAIL ") + name for name, ok in checks.items()]
+verdict = "SMOKE " + ("PASS" if all(checks.values()) else "FAIL")
+open('captures/smoke.txt', 'w').write(verdict + "\n" + "\n".join(lines) + "\n")
+print(verdict); [print(l) for l in lines]
+PY

@@ -753,13 +753,14 @@ class MainActivity : ComponentActivity() {
                     windMph = windMphEq, windDirX = windDirX, manVisible = true,
                     imperial = w.imp(), tempC = tempCOf(w), modifier = Modifier.fillMaxSize())
             }
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Bottom) {
-                Text("${w.temp}${w.tU()}", fontSize = 54.sp, color = Gold, fontWeight = FontWeight.ExtraBold)
-                Spacer(Modifier.width(12.dp))
-                Column(Modifier.padding(bottom = 9.dp)) {
-                    Text(w.desc, color = Gold, fontSize = 17.sp, fontWeight = FontWeight.Bold)
-                    Text("H ${w.high}° · L ${w.low}°", color = GoldDim, fontSize = 13.sp)
-                }
+            // No second big temperature (v0.5.34): the header already
+            // carries it, and the duplicate row starved the scene on
+            // short screens — in the v0.5.33 capture the disc was a
+            // 40dp sliver with Cheburashka's head peeking over the
+            // dome. The freed height goes to the animation.
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
+                Text(w.desc, color = Gold, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                Text("  ·  H ${w.high}° · L ${w.low}°", color = GoldDim, fontSize = 14.sp)
             }
             Spacer(Modifier.height(6.dp))
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {

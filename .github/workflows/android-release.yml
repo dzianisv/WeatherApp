@@ -76,7 +76,8 @@ jobs:
       - name: Make walk GIF (pass-1 recording)
         run: |
           sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg > /dev/null
-          ffmpeg -y -v error -i captures/animation1.mp4 -vf "fps=8,scale=480:-1:flags=lanczos" captures/animation-walk.gif
+          SRC=captures/animation1.mp4; [ -f "$SRC" ] || SRC=captures/animation.mp4
+          ffmpeg -y -v error -i "$SRC" -vf "fps=8,scale=480:-1:flags=lanczos" captures/animation-walk.gif
       - name: Commit captures to docs
         env: { TAG: "${{ github.ref_name }}" }
         run: |

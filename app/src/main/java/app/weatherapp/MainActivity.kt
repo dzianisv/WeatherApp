@@ -402,7 +402,11 @@ fun chebuFor(tempC: Double, raining: Boolean): Int =
     val chebuOutfitImg = remember(outfitRes) {
         android.graphics.BitmapFactory.decodeResource(chebuCtx.resources, outfitRes).asImageBitmap()
     }
-    Canvas(modifier.fillMaxWidth().height(300.dp)) {
+    // The canvas takes the caller's size as-is (v0.5.35: the old chain
+    // appended a hard height(300.dp) after the caller's modifier, which
+    // fought the one-screen layout's flexible sizing and left the
+    // scene at ~47dp on short screens).
+    Canvas(modifier) {
         val cx = size.width / 2; val discY = size.height * 0.72f
         if (density > 0) {
             for (i in 0 until density) {
@@ -493,17 +497,22 @@ fun chebuFor(tempC: Double, raining: Boolean): Int =
             val grey = Color(0xFF777777)
             drawLine(grey, Offset(rulerX, groundY), Offset(rulerX, topY), strokeWidth = 3f)
             drawLine(grey, Offset(cx + size.width * 0.38f, groundY), Offset(rulerX, groundY), strokeWidth = 2f)
+            // Short scenes get fewer, smaller ruler labels — at a
+            // ~180px manH the 12-inch labels overlapped into a smear
+            // (v0.5.34 emulator capture).
+            val smallRuler = manH < 240f
             val paint = android.graphics.Paint().apply {
-                isAntiAlias = true; textSize = 25f; color = 0xFFC9A45C.toInt()
+                isAntiAlias = true; textSize = if (smallRuler) 20f else 25f; color = 0xFFC9A45C.toInt()
                 textAlign = android.graphics.Paint.Align.RIGHT; typeface = android.graphics.Typeface.DEFAULT_BOLD
             }
             if (imperial) {
                 // 72 IN of ruler over the scene's 175 cm of figure height
+                val labelStep = if (smallRuler) 24 else 12
                 for (inch in 0..72 step 6) {
                     val y = groundY - manH * (inch * 2.54f / 175f)
                     val len = if (inch % 12 == 0) 20f else 11f
                     drawLine(grey, Offset(rulerX - len, y), Offset(rulerX, y), strokeWidth = 3f)
-                    if (inch % 12 == 0 && inch < 72) drawContext.canvas.nativeCanvas.drawText("$inch", rulerX - 28f, y + 8f, paint)
+                    if (inch % labelStep == 0 && inch < 72) drawContext.canvas.nativeCanvas.drawText("$inch", rulerX - 28f, y + 8f, paint)
                 }
                 drawContext.canvas.nativeCanvas.drawText("IN", rulerX - 28f, topY - 12f, paint)
             } else {
@@ -741,18 +750,22 @@ class MainActivity : ComponentActivity() {
         // week strip (temperature per day), precipitation, wind & air
         // quality, and the ski grid. The hourly graphs and scrubbers
         // are gone; the numbers stay.
-        Column(Modifier.weight(1f).padding(horizontal = 20.dp)) {
+        BoxWithConstraints(Modifier.weight(1f).padding(horizontal = 20.dp)) {
+            // The scene's height is computed, not weighted (v0.5.35):
+            // whatever the fixed blocks below don't need, bounded so
+            // the layout can neither starve the scene on a short
+            // screen nor overflow it. Fixed blocks measure ~330dp.
+            val sceneH = (maxHeight - 330.dp).coerceIn(110.dp, 330.dp)
+            Column(Modifier.fillMaxSize()) {
             val windMphEq = if (w.imp()) w.windMph.toFloat() else w.windMph / 1.609f
             val dirDeg = when (w.windDir) { "N" -> 270f; "NE" -> 315f; "E" -> 0f; "SE" -> 45f; "S" -> 90f; "SW" -> 135f; "W" -> 180f; else -> 225f }
             val windDirX = -cos(Math.toRadians(dirDeg.toDouble())).toFloat()
             val daySnowCm = (if (w.imp()) w.hours.filter { it.isSnow }.sumOf { it.precip } * 25.4
                              else w.hours.filter { it.isSnow }.sumOf { it.precip }).toFloat()
             val depthCm = if (w.isSnow) daySnowCm else 0f
-            Box(Modifier.fillMaxWidth().weight(1f)) {
-                PrecipDisc(isSnow = w.isSnow, rateInPerDay = w.precipInPerDay, depthCm = depthCm,
-                    windMph = windMphEq, windDirX = windDirX, manVisible = true,
-                    imperial = w.imp(), tempC = tempCOf(w), modifier = Modifier.fillMaxSize())
-            }
+            PrecipDisc(isSnow = w.isSnow, rateInPerDay = w.precipInPerDay, depthCm = depthCm,
+                windMph = windMphEq, windDirX = windDirX, manVisible = true,
+                imperial = w.imp(), tempC = tempCOf(w), modifier = Modifier.fillMaxWidth().height(sceneH))
             // No second big temperature (v0.5.34): the header already
             // carries it, and the duplicate row starved the scene on
             // short screens — in the v0.5.33 capture the disc was a
@@ -783,6 +796,7 @@ class MainActivity : ComponentActivity() {
                 isGps = false; saveCity(r.lat, r.lon, r.name); loadLatLon(r.lat, r.lon, r.name)
             }
             Spacer(Modifier.height(6.dp))
+            }
         }
         Text("Live data · OpenWeatherMap", color = Grey, fontSize = 11.sp, modifier = Modifier.align(Alignment.CenterHorizontally).padding(bottom = 8.dp))
         LaunchedEffect(skiNonce) {
@@ -966,7 +980,7 @@ class MainActivity : ComponentActivity() {
     val manVisible = if (week) depthCm >= 1f || (!snow && rate > 0.0)
                      else daySnowCm >= 1f || depthCm >= 1f || dayRain
     MetricScaffold({}) {
-        PrecipDisc(isSnow = snow, rateInPerDay = rate, depthCm = depthCm, windMph = windMphEq, windDirX = windDirX, manVisible = manVisible, imperial = w.imp(), tempC = tempCOf(w))
+        PrecipDisc(isSnow = snow, rateInPerDay = rate, depthCm = depthCm, windMph = windMphEq, windDirX = windDirX, manVisible = manVisible, imperial = w.imp(), tempC = tempCOf(w), modifier = Modifier.fillMaxWidth().height(300.dp))
         Text("Precipitation", color = Gold, fontSize = 24.sp, fontWeight = FontWeight.Bold)
         Spacer(Modifier.height(8.dp))
         PanelRow("RATE", if (w.imp()) String.format("%.2f IN/DAY", rate) else String.format("%.1f MM/DAY", rate), highlight = true)

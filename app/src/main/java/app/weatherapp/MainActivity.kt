@@ -7,7 +7,7 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.animation.core.animateColorAsState
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
@@ -945,7 +945,7 @@ class MainActivity : ComponentActivity() {
         }
         for (b in bounds) {
             val frac = b.toFloat() / (slots.size - 1)
-            val lx = (10.dp + frac * (widthDp - 20.dp) - 10.dp).coerceIn(0.dp, widthDp - 26.dp)
+            val lx = (10.dp + (widthDp - 20.dp) * frac - 10.dp).coerceIn(0.dp, widthDp - 26.dp)
             Text(slots[b].dayLabel.take(3), color = Grey, fontSize = 8.sp,
                 modifier = Modifier.offset(x = lx, y = 25.dp))
         }

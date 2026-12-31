@@ -409,14 +409,28 @@ fun chebuFor(tempC: Double, raining: Boolean): Int =
     Canvas(modifier) {
         val cx = size.width / 2; val discY = size.height * 0.72f
         if (density > 0) {
+            // Snow and rain MOVE with the wind (Den, 2026-12-30: "more
+            // wind, more snow moves right or left"): the slant grows as
+            // a flake falls, and a steady sideways flow (mean wind,
+            // wrapped at the edges) carries the whole field with it.
+            // At storm strength the flakes stretch into streaks, and
+            // the gentle sway fades out as the wind takes over.
+            val flow = (t / 16f) * windDirX * windF * 2.6f
             for (i in 0 until density) {
                 val seed = (i * 2654435761L)
                 val bx = ((seed ushr 8) % 1000) / 1000f * size.width
                 val fall = (((t / 16) * speed) + (seed % 500)) % 500 / 500f
                 val y = fall * discY
-                val x = bx + fall * push * size.width * 0.30f
-                if (isSnow) drawCircle(Color(0xFFBFE3FF), radius = 5f + (seed % 5),
-                    center = Offset(x + sin(t * 0.002f + seed % 7) * 4f, y))
+                var x = (bx + fall * push * size.width * 0.55f + flow) % size.width
+                if (x < 0) x += size.width
+                if (isSnow) {
+                    val sway = sin(t * 0.002f + seed % 7) * 4f * (1f - windF)
+                    if (windF > 0.45f) drawLine(Color(0xFFBFE3FF), Offset(x, y),
+                        Offset(x + push * 30f, y + 9f), strokeWidth = 4.5f,
+                        cap = androidx.compose.ui.graphics.StrokeCap.Round)
+                    else drawCircle(Color(0xFFBFE3FF), radius = 5f + (seed % 5),
+                        center = Offset(x + sway, y))
+                }
                 else drawLine(Color(0xFF6FC1FF), Offset(x, y), Offset(x + push * 34f, y + 30f),
                     strokeWidth = 6f, cap = androidx.compose.ui.graphics.StrokeCap.Round)
             }
@@ -737,11 +751,11 @@ class MainActivity : ComponentActivity() {
         // Den, 2026-12-30 — not as a small corner sprite.)
         Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
-                Text("${w.temp}${w.tU()}", color = Gold, fontSize = 34.sp, fontWeight = FontWeight.ExtraBold)
-                Text(w.desc, color = Color.White, fontSize = 13.sp)
-                Text((if (isGps) "GPS · ${w.place}" else w.place) + "  ·  H ${w.high}° · L ${w.low}°", color = Grey, fontSize = 12.sp, modifier = Modifier.clickable { saveGps(); loadFromGps() })
+                Text("${w.temp}${w.tU()}", color = Gold, fontSize = 32.sp, fontWeight = FontWeight.Bold)
+                Text(w.desc, color = Color.White, fontSize = 12.sp)
+                Text((if (isGps) "GPS · ${w.place}" else w.place) + "  ·  H ${w.high}° · L ${w.low}°", color = Grey, fontSize = 11.sp, modifier = Modifier.clickable { saveGps(); loadFromGps() })
             }
-            Text("Search city", color = Gold, fontSize = 15.sp, modifier = Modifier.clickable { showSearch = true })
+            Text("Search city", color = Gold, fontSize = 14.sp, modifier = Modifier.clickable { showSearch = true })
         }
         UnitsToggle(units) { onUnitsChange(it) }
         // ONE screen, NO scroll (Den, 2026-12-30, correcting the scroll
@@ -760,7 +774,10 @@ class MainActivity : ComponentActivity() {
             // screens (<600dp of content) drop the ski grid's second
             // row — all 8 resorts stay one tap away on the Ski screen.
             val compact = maxHeight < 600.dp
-            val sceneH = (maxHeight - 380.dp).coerceIn(100.dp, 330.dp)
+            // Thinner type (v0.5.37, Den) bought ~30dp back: the budget
+            // drops to 348 and the cap rises to 400 — Cheburashka gets
+            // the difference on tall screens.
+            val sceneH = (maxHeight - 348.dp).coerceIn(100.dp, 400.dp)
             Column(Modifier.fillMaxSize()) {
             val windMphEq = if (w.imp()) w.windMph.toFloat() else w.windMph / 1.609f
             val dirDeg = when (w.windDir) { "N" -> 270f; "NE" -> 315f; "E" -> 0f; "SE" -> 45f; "S" -> 90f; "SW" -> 135f; "W" -> 180f; else -> 225f }
@@ -780,9 +797,9 @@ class MainActivity : ComponentActivity() {
                 w.days.forEach { d ->
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
                         Text(d.label, color = GoldDim, fontSize = 10.sp)
-                        Text(when { d.isSnow -> "❄"; d.cond == "Rain" -> "🌧"; d.cond == "Clouds" -> "☁"; else -> "☀" }, fontSize = 16.sp)
-                        Text("${d.high}°", color = Gold, fontWeight = FontWeight.Bold, fontSize = 15.sp)
-                        Text("${d.low}°", color = GoldDim, fontSize = 15.sp)
+                        Text(when { d.isSnow -> "❄"; d.cond == "Rain" -> "🌧"; d.cond == "Clouds" -> "☁"; else -> "☀" }, fontSize = 15.sp)
+                        Text("${d.high}°", color = Gold, fontWeight = FontWeight.Medium, fontSize = 14.sp)
+                        Text("${d.low}°", color = GoldDim, fontSize = 14.sp)
                     }
                 }
             }
@@ -812,8 +829,8 @@ class MainActivity : ComponentActivity() {
 
 @Composable fun MiniStat(label: String, value: String, highlight: Boolean = false) {
     Column {
-        Text(label, color = GoldDim, fontSize = 10.sp)
-        Text(value, color = if (highlight) Gold else Color.White, fontSize = 14.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+        Text(label, color = GoldDim, fontSize = 9.sp)
+        Text(value, color = if (highlight) Gold else Color.White, fontSize = 13.sp, fontWeight = FontWeight.Medium, maxLines = 1)
     }
 }
 
@@ -821,7 +838,7 @@ class MainActivity : ComponentActivity() {
 // rate / chance / type, plus the snow depth when there is one.
 @Composable fun CompactPrecip(w: Wx, depthCm: Float) {
     Column(Modifier.fillMaxWidth()) {
-        Text("PRECIPITATION", color = Gold, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+        Text("PRECIPITATION", color = Gold, fontSize = 12.sp, fontWeight = FontWeight.Medium)
         Spacer(Modifier.height(4.dp))
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
             MiniStat("RATE", if (w.imp()) String.format("%.2f IN/DAY", w.precipInPerDay) else String.format("%.1f MM/DAY", w.precipInPerDay), highlight = true)
@@ -837,7 +854,7 @@ class MainActivity : ComponentActivity() {
 // Compact wind & air block: wind speed/direction, gust, AQI, visibility.
 @Composable fun CompactWindAir(w: Wx) {
     Column(Modifier.fillMaxWidth()) {
-        Text("WIND & AIR", color = Gold, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+        Text("WIND & AIR", color = Gold, fontSize = 12.sp, fontWeight = FontWeight.Medium)
         Spacer(Modifier.height(4.dp))
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
             MiniStat("WIND", "${w.windMph} ${w.wU()} ${w.windDir}", highlight = true)
@@ -854,10 +871,10 @@ class MainActivity : ComponentActivity() {
 @Composable fun CompactSki(data: List<Pair<Resort, Wx>>?, units: String, compact: Boolean = false, onRetry: () -> Unit = {}, onOpenScreen: () -> Unit = {}, onOpen: (Resort) -> Unit) {
     Column(Modifier.fillMaxWidth()) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("SKI PACK · TAHOE", color = Gold, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+            Text("SKI PACK · TAHOE", color = Gold, fontSize = 12.sp, fontWeight = FontWeight.Medium)
             if (data == null) Text("  loading…", color = Grey, fontSize = 12.sp)
             Spacer(Modifier.weight(1f))
-            Text("Open ›", color = Gold, fontSize = 13.sp, modifier = Modifier.clickable { onOpenScreen() })
+            Text("Open ›", color = Gold, fontSize = 12.sp, modifier = Modifier.clickable { onOpenScreen() })
         }
         if (data != null && data.isEmpty()) {
             Text("Couldn't load resorts — tap to retry", color = Color.White, fontSize = 13.sp,
@@ -874,9 +891,9 @@ class MainActivity : ComponentActivity() {
                             rw.isSnow -> "≈" + (if (rw.units == "imperial") String.format("%.1f IN", rw.precipInPerDay * 10) else String.format("%.0f CM", rw.precipInPerDay))
                             else -> "rain"
                         }
-                        Column(Modifier.weight(1f).clickable { onOpen(r) }.padding(vertical = 3.dp)) {
-                            Text(shortName, color = Color.White, fontSize = 11.sp, maxLines = 1)
-                            Text("${rw.temp}° · $snowTxt", color = Gold, fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                        Column(Modifier.weight(1f).clickable { onOpen(r) }.padding(vertical = 2.dp)) {
+                            Text(shortName, color = Color.White, fontSize = 10.sp, maxLines = 1)
+                            Text("${rw.temp}° · $snowTxt", color = Gold, fontSize = 11.sp, fontWeight = FontWeight.Medium, maxLines = 1)
                         }
                     }
                 }

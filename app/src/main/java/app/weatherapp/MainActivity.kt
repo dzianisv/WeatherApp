@@ -807,7 +807,9 @@ class MainActivity : ComponentActivity() {
                         onValueChange = { val i = it.roundToInt(); scrubIdx = if (i == nowIdx) null else i },
                         valueRange = 0f..(w.hours.size - 1).toFloat(),
                         steps = (w.hours.size - 2).coerceAtLeast(0),
-                        colors = SliderDefaults.colors(thumbColor = Gold, activeTrackColor = Gold, inactiveTrackColor = Grey),
+                        colors = SliderDefaults.colors(thumbColor = Gold, activeTrackColor = Gold,
+                            inactiveTrackColor = Color(0xFF4A4A52),
+                            activeTickColor = Color.Transparent, inactiveTickColor = Color.Transparent),
                         modifier = Modifier.weight(1f))
                     if (slot != null) Text("LIVE", color = Gold, fontSize = 12.sp,
                         modifier = Modifier.clickable { scrubIdx = null }.padding(start = 8.dp))

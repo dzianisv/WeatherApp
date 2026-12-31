@@ -199,11 +199,11 @@ else:
     print(880)
 PY
 )
-adb shell input draganddrop 480 $SLIDER 830 $SLIDER 400
+adb shell input swipe 480 $SLIDER 830 $SLIDER 600
 sleep 2
 dismiss_anr
 snap captures/cap-slider.png
-adb shell input draganddrop 830 $SLIDER 300 $SLIDER 400
+adb shell input swipe 830 $SLIDER 300 $SLIDER 600
 sleep 1
 
 # The Ski Pack is slide 2 of the pager (v0.5.39): swipe left to it,

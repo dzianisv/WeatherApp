@@ -612,6 +612,7 @@ class MainActivity : ComponentActivity() {
     }
 
     var units by remember { mutableStateOf(prefs.getString("units", "imperial") ?: "imperial") }
+    var showSki by remember { mutableStateOf(false) }
     var lastTarget by remember { mutableStateOf<Triple<Double, Double, String>?>(null) }
     var skiData by remember { mutableStateOf<List<Pair<Resort, Wx>>?>(null) }
     var isGps by remember { mutableStateOf(true) }
@@ -702,6 +703,24 @@ class MainActivity : ComponentActivity() {
         return
     }
 
+    if (showSki) {
+        // Skiing keeps its own screen (Den, 2026-12-30) — the main
+        // screen stays one-screen-no-scroll; this one may scroll.
+        LaunchedEffect(skiNonce) {
+            if (skiData == null) {
+                val u = units
+                skiData = try {
+                    RESORTS.map { r -> async { r to Api.load(r.lat, r.lon, r.name, u) } }.awaitAll()
+                } catch (e: Exception) { emptyList() }
+            }
+        }
+        SkiScreen(skiData, units, tempCOf(w), w.isSnow,
+            onBack = { showSki = false },
+            onRetry = { skiData = null; skiNonce++ },
+            onOpen = { r -> showSki = false; isGps = false; saveCity(r.lat, r.lon, r.name); loadLatLon(r.lat, r.lon, r.name) })
+        return
+    }
+
     Column(Modifier.fillMaxSize().background(Bg).statusBarsPadding()) {
         // The top band: the current temperature always visible — the
         // sections below scroll, it stays. (Cheburashka himself lives
@@ -758,7 +777,8 @@ class MainActivity : ComponentActivity() {
             Spacer(Modifier.height(10.dp))
             CompactWindAir(w)
             Spacer(Modifier.height(10.dp))
-            CompactSki(skiData, units, onRetry = { skiData = null; skiNonce++ }) { r ->
+            CompactSki(skiData, units, onRetry = { skiData = null; skiNonce++ },
+                onOpenScreen = { showSki = true }) { r ->
                 isGps = false; saveCity(r.lat, r.lon, r.name); loadLatLon(r.lat, r.lon, r.name)
             }
             Spacer(Modifier.height(6.dp))
@@ -814,12 +834,15 @@ class MainActivity : ComponentActivity() {
 }
 
 // Compact ski block: the 8 Tahoe resorts as a 4x2 grid — name,
-// temperature, new snow. Tap a cell to open that resort as the place.
-@Composable fun CompactSki(data: List<Pair<Resort, Wx>>?, units: String, onRetry: () -> Unit = {}, onOpen: (Resort) -> Unit) {
+// temperature, new snow. Tap a cell to open that resort as the place;
+// "Open ›" opens the full Ski screen.
+@Composable fun CompactSki(data: List<Pair<Resort, Wx>>?, units: String, onRetry: () -> Unit = {}, onOpenScreen: () -> Unit = {}, onOpen: (Resort) -> Unit) {
     Column(Modifier.fillMaxWidth()) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text("SKI PACK · TAHOE", color = Gold, fontSize = 13.sp, fontWeight = FontWeight.Bold)
             if (data == null) Text("  loading…", color = Grey, fontSize = 12.sp)
+            Spacer(Modifier.weight(1f))
+            Text("Open ›", color = Gold, fontSize = 13.sp, modifier = Modifier.clickable { onOpenScreen() })
         }
         if (data != null && data.isEmpty()) {
             Text("Couldn't load resorts — tap to retry", color = Color.White, fontSize = 13.sp,
@@ -1013,6 +1036,69 @@ class MainActivity : ComponentActivity() {
                             else -> "rain today — " + (if (w.units == "imperial") String.format("%.2f IN", w.precipInPerDay) else String.format("%.1f MM", w.precipInPerDay))
                         }
                         Text("base ${if (w.units == "imperial") "${r.baseFt} FT" else "${(r.baseFt * 0.3048).roundToInt()} M"} · ${w.desc.lowercase()} · $snowTxt · wind ${w.windMph} ${if (w.units == "imperial") "MPH" else "KM/H"}",
+                            color = Grey, fontSize = 13.sp)
+                    }
+                    Divider(color = Color(0xFF333333))
+                }
+                Spacer(Modifier.height(10.dp))
+                Text("Tap a resort to open it as your place. Live data · OpenWeatherMap", color = Grey, fontSize = 11.sp)
+            }
+        }
+    }
+}
+
+// The Ski screen (Den, 2026-12-30: skiing keeps its own screen).
+// Cheburashka shows the day: on a SNOWBOARD when the snow is good
+// (fresh snow at a resort, or snow at the current place), on a
+// MOUNTAIN BIKE when the mountains average +10 °C or warmer, in his
+// winter coat otherwise.
+@Composable fun SkiScreen(data: List<Pair<Resort, Wx>>?, units: String, fallbackTempC: Double, currentSnow: Boolean,
+                          onBack: () -> Unit, onRetry: () -> Unit = {}, onOpen: (Resort) -> Unit) {
+    val avgTempC = data?.takeIf { it.isNotEmpty() }
+        ?.map { (_, rw) -> if (rw.units == "imperial") (rw.temp - 32) * 5.0 / 9.0 else rw.temp.toDouble() }
+        ?.average()
+    val fresh = data?.count { (_, rw) -> rw.isSnow && rw.precipInPerDay > 0.0 } ?: 0
+    val bike = avgTempC != null && avgTempC >= 10.0
+    val board = !bike && (fresh > 0 || currentSnow)
+    val heroRes = when { bike -> R.drawable.chebu_bike; board -> R.drawable.chebu_board; else -> R.drawable.chebu_winter }
+    val verdict = when {
+        data == null -> "Loading resorts…"
+        bike -> "Warm on the mountain — mountain-bike weather."
+        board && fresh > 0 -> "Good snow — fresh snow at $fresh of ${data!!.size} resorts."
+        board -> "Snow on the ground — a snowboard day."
+        else -> "Cold and dry — no fresh snow today."
+    }
+    Column(Modifier.fillMaxSize().background(Bg).statusBarsPadding().padding(horizontal = 20.dp)) {
+        Text("← Back", color = Blue, fontSize = 16.sp, modifier = Modifier.padding(top = 12.dp, bottom = 4.dp).clickable { onBack() })
+        Text("Ski Pack", color = Gold, fontSize = 24.sp, fontWeight = FontWeight.Bold)
+        Text("Tahoe resorts · new snow is a 10:1 estimate from live precipitation", color = Grey, fontSize = 12.sp)
+        ChebuFigure(fallbackTempC, height = 190.dp, outfitRes = heroRes)
+        Text(verdict, color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold,
+            modifier = Modifier.align(Alignment.CenterHorizontally).padding(bottom = 8.dp))
+        if (data == null) {
+            Box(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) { CircularProgressIndicator(color = Gold) }
+        } else if (data.isEmpty()) {
+            Box(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text("Couldn't load resorts.", color = Color.White)
+                    Button(onClick = onRetry, modifier = Modifier.padding(top = 12.dp),
+                        colors = ButtonDefaults.buttonColors(containerColor = Gold, contentColor = Color.Black)) { Text("Retry") }
+                }
+            }
+        } else {
+            Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
+                for ((r, rw) in data) {
+                    Column(Modifier.fillMaxWidth().clickable { onOpen(r) }.padding(vertical = 10.dp)) {
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                            Text(r.name, color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                            Text("${rw.temp}${if (rw.units == "imperial") "°F" else "°C"}", color = Gold, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                        }
+                        val snowTxt = when {
+                            rw.precipInPerDay <= 0.0 -> "no new snow today"
+                            rw.isSnow -> "≈ new snow " + (if (rw.units == "imperial") String.format("%.1f IN", rw.precipInPerDay * 10) else String.format("%.0f CM", rw.precipInPerDay))
+                            else -> "rain today — " + (if (rw.units == "imperial") String.format("%.2f IN", rw.precipInPerDay) else String.format("%.1f MM", rw.precipInPerDay))
+                        }
+                        Text("base ${if (rw.units == "imperial") "${r.baseFt} FT" else "${(r.baseFt * 0.3048).roundToInt()} M"} · ${rw.desc.lowercase()} · $snowTxt · wind ${rw.windMph} ${if (rw.units == "imperial") "MPH" else "KM/H"}",
                             color = Grey, fontSize = 13.sp)
                     }
                     Divider(color = Color(0xFF333333))

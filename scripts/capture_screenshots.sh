@@ -170,6 +170,26 @@ sleep 8
 dismiss_anr
 snap captures/cap-overview.png
 
+# The Ski screen (v0.5.33): open it from the main screen's ski block.
+adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1
+adb pull /sdcard/ui.xml /tmp/ui.xml >/dev/null 2>&1
+TAPSKI=$(python3 - <<'PY'
+import re
+xml = open('/tmp/ui.xml').read()
+m = re.search(r'text="Open ›"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', xml)
+if m:
+    print((int(m.group(1)) + int(m.group(3))) // 2, (int(m.group(2)) + int(m.group(4))) // 2)
+else:
+    print(950, 1750)
+PY
+)
+adb shell input tap $TAPSKI
+sleep 6
+dismiss_anr
+snap captures/cap-ski-screen.png
+adb shell input keyevent 4
+sleep 2
+
 # Search opens from the pinned header.
 adb shell uiautomator dump /sdcard/ui.xml
 adb pull /sdcard/ui.xml /tmp/ui.xml

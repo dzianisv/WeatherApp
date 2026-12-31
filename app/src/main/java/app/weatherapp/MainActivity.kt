@@ -847,13 +847,12 @@ class MainActivity : ComponentActivity() {
                 }
             }
             Spacer(Modifier.height(6.dp))
-            Row(Modifier.fillMaxWidth().padding(horizontal = 10.dp)) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                 w.days.forEachIndexed { di, d ->
                     val sel = slot != null && slot.dayIdx == di
                     val colBg by animateColorAsState(if (sel) Gold.copy(alpha = 0.16f) else Color.Transparent, label = "dayhl")
-                    val dayW = if (w.slots.isEmpty()) 1f else max(1, slots.count { it.dayIdx == di }).toFloat()
                     Column(horizontalAlignment = Alignment.CenterHorizontally,
-                        modifier = Modifier.weight(dayW).clip(RoundedCornerShape(8.dp)).background(colBg)
+                        modifier = Modifier.clip(RoundedCornerShape(8.dp)).background(colBg)
                             .clickable {
                                 val noon = slots.indexOfFirst { it.dayIdx == di && it.hour >= 12 }
                                 val target = if (noon >= 0) noon else slots.indexOfFirst { s -> s.dayIdx == di }

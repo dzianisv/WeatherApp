@@ -847,12 +847,18 @@ class MainActivity : ComponentActivity() {
                 }
             }
             Spacer(Modifier.height(6.dp))
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            // The strip is the slider's day scale: equal segments,
+            // inset to the track span, so each day tick lands exactly
+            // on a segment edge. Explicit widths — NOT Modifier.weight
+            // (see the TimelineSlider note).
+            BoxWithConstraints(Modifier.fillMaxWidth()) {
+            val segW = (maxWidth - 20.dp) / w.days.size.coerceAtLeast(1)
+            Row(Modifier.fillMaxWidth().padding(horizontal = 10.dp)) {
                 w.days.forEachIndexed { di, d ->
                     val sel = slot != null && slot.dayIdx == di
                     val colBg by animateColorAsState(if (sel) Gold.copy(alpha = 0.16f) else Color.Transparent, label = "dayhl")
                     Column(horizontalAlignment = Alignment.CenterHorizontally,
-                        modifier = Modifier.clip(RoundedCornerShape(8.dp)).background(colBg)
+                        modifier = Modifier.width(segW).clip(RoundedCornerShape(8.dp)).background(colBg)
                             .clickable {
                                 val noon = slots.indexOfFirst { it.dayIdx == di && it.hour >= 12 }
                                 val target = if (noon >= 0) noon else slots.indexOfFirst { s -> s.dayIdx == di }
@@ -864,6 +870,7 @@ class MainActivity : ComponentActivity() {
                         Text("${d.low}°", color = GoldDim, fontSize = 14.sp)
                     }
                 }
+            }
             }
             Spacer(Modifier.height(8.dp))
             CompactPrecip(w, effDepthCm, slot = slot)
@@ -912,11 +919,33 @@ class MainActivity : ComponentActivity() {
     if (slots.size < 2) return
     var dragging by remember { mutableStateOf(false) }
     val thumbR by animateFloatAsState(if (dragging) 11f else 8.5f, animationSpec = tween(160), label = "thumbR")
-    val bounds = remember(slots) { slots.indices.filter { it > 0 && slots[it].dayIdx != slots[it - 1].dayIdx } }
+    // Piecewise day scale (v0.5.44): every day owns an EQUAL segment
+    // of the track, its slots spread evenly inside the segment — so
+    // the day ticks land exactly on the week strip's column edges.
+    // The strip below is the slider's day scale; labels live only
+    // there (Den, 2026-12-30: the labels were listed twice — merge).
+    // NOTE: no Modifier.weight anywhere in this screen — v0.5.42's
+    // weighted strip columns silently dropped the sections below
+    // them on the emulator; the bisect (v0.5.43) proved it.
+    val dayIds = remember(slots) { slots.map { it.dayIdx }.distinct() }
+    val numDays = max(1, dayIds.size)
+    val starts = remember(slots) { dayIds.map { id -> slots.indexOfFirst { it.dayIdx == id } } }
+    val counts = remember(slots) { dayIds.map { id -> slots.count { it.dayIdx == id } } }
+    fun centerFrac(idx: Int): Float {
+        val d = dayIds.indexOf(slots[idx].dayIdx).coerceAtLeast(0)
+        val p = idx - starts[d]
+        return (d + (p + 0.5f) / counts[d]) / numDays
+    }
     BoxWithConstraints(modifier.height(26.dp).semantics { contentDescription = "Time slider" }) {
         Canvas(Modifier.fillMaxSize().pointerInput(slots.size) {
             val padPx = 10.dp.toPx()
-            fun idxAt(x: Float) = ((x - padPx) / (size.width - 2 * padPx) * (slots.size - 1)).roundToInt().coerceIn(0, slots.size - 1)
+            fun idxAt(x: Float): Int {
+                val frac = ((x - padPx) / (size.width - 2 * padPx)).coerceIn(0f, 1f)
+                val df = (frac * numDays).coerceIn(0f, numDays - 0.001f)
+                val d = df.toInt()
+                val p = ((df - d) * counts[d] - 0.5f).roundToInt().coerceIn(0, counts[d] - 1)
+                return (starts[d] + p).coerceIn(0, slots.size - 1)
+            }
             awaitEachGesture {
                 val down = awaitFirstDown(requireUnconsumed = false)
                 dragging = true
@@ -932,20 +961,16 @@ class MainActivity : ComponentActivity() {
             val pad = 10.dp.toPx()
             val cy = 12.dp.toPx()
             fun xAt(frac: Float) = pad + frac * (size.width - 2 * pad)
-            val tx = xAt(value.toFloat() / (slots.size - 1))
+            val tx = xAt(centerFrac(value))
             drawLine(Color(0xFF3A3A42), Offset(pad, cy), Offset(size.width - pad, cy), strokeWidth = 3.dp.toPx(), cap = StrokeCap.Round)
             drawLine(Gold, Offset(pad, cy), Offset(tx, cy), strokeWidth = 3.dp.toPx(), cap = StrokeCap.Round)
-            for (b in bounds) {
-                val bx = xAt(b.toFloat() / (slots.size - 1))
+            for (d in 1 until numDays) {
+                val bx = xAt(d.toFloat() / numDays)
                 drawLine(Color(0xFF8A8A92), Offset(bx, cy - 5.dp.toPx()), Offset(bx, cy + 5.dp.toPx()), strokeWidth = 2.dp.toPx())
             }
             drawCircle(Gold, radius = thumbR.dp.toPx(), center = Offset(tx, cy))
             drawCircle(Bg, radius = 3.2.dp.toPx(), center = Offset(tx, cy))
         }
-        // No day labels here: the week strip below IS the day scale —
-        // its columns are weighted by each day's slot count and inset
-        // to the track, so every tick lands exactly on a column edge
-        // (Den, 2026-12-30: the labels were listed twice — merge them).
     }
 }
 

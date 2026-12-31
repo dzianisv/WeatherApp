@@ -702,12 +702,6 @@ class MainActivity : ComponentActivity() {
         return
     }
 
-    var week by remember { mutableStateOf(true) }
-    var dayIdx by remember { mutableStateOf(0) }
-    // One screen (Den, 2026-12-30): the five pages are sections of a
-    // single vertically scrolling column under the pinned header — the
-    // iOS Weather pattern. No pager, no dots.
-    val scrollState = rememberScrollState()
     Column(Modifier.fillMaxSize().background(Bg).statusBarsPadding()) {
         // The top band: the current temperature always visible — the
         // sections below scroll, it stays. (Cheburashka himself lives
@@ -722,20 +716,52 @@ class MainActivity : ComponentActivity() {
             Text("Search city", color = Gold, fontSize = 15.sp, modifier = Modifier.clickable { showSearch = true })
         }
         UnitsToggle(units) { onUnitsChange(it) }
-        Column(Modifier.weight(1f).verticalScroll(scrollState).padding(horizontal = 20.dp)) {
-            OverviewPage(w)
-            Spacer(Modifier.height(34.dp))
-            TempPage(w, week, dayIdx, { week = it }, { dayIdx = it }, hourIdx, { hourIdx = it })
-            Spacer(Modifier.height(34.dp))
-            PrecipPage(w, week, dayIdx, { week = it }, { dayIdx = it }, hourIdx, { hourIdx = it })
-            Spacer(Modifier.height(34.dp))
-            AirPage(w, week, dayIdx, { week = it }, { dayIdx = it })
-            Spacer(Modifier.height(34.dp))
-            SkiPage(skiData, units, onRetry = { skiData = null; skiNonce++ }) { r ->
-                isGps = false; saveCity(r.lat, r.lon, r.name); loadLatLon(r.lat, r.lon, r.name)
-                scope.launch { scrollState.scrollTo(0) }
+        // ONE screen, NO scroll (Den, 2026-12-30, correcting the scroll
+        // consolidation): everything fits the viewport at once — the
+        // animated scene (flexible height), today's temperature, the
+        // week strip (temperature per day), precipitation, wind & air
+        // quality, and the ski grid. The hourly graphs and scrubbers
+        // are gone; the numbers stay.
+        Column(Modifier.weight(1f).padding(horizontal = 20.dp)) {
+            val windMphEq = if (w.imp()) w.windMph.toFloat() else w.windMph / 1.609f
+            val dirDeg = when (w.windDir) { "N" -> 270f; "NE" -> 315f; "E" -> 0f; "SE" -> 45f; "S" -> 90f; "SW" -> 135f; "W" -> 180f; else -> 225f }
+            val windDirX = -cos(Math.toRadians(dirDeg.toDouble())).toFloat()
+            val daySnowCm = (if (w.imp()) w.hours.filter { it.isSnow }.sumOf { it.precip } * 25.4
+                             else w.hours.filter { it.isSnow }.sumOf { it.precip }).toFloat()
+            val depthCm = if (w.isSnow) daySnowCm else 0f
+            Box(Modifier.fillMaxWidth().weight(1f)) {
+                PrecipDisc(isSnow = w.isSnow, rateInPerDay = w.precipInPerDay, depthCm = depthCm,
+                    windMph = windMphEq, windDirX = windDirX, manVisible = true,
+                    imperial = w.imp(), tempC = tempCOf(w), modifier = Modifier.fillMaxSize())
             }
-            Spacer(Modifier.height(20.dp))
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Bottom) {
+                Text("${w.temp}${w.tU()}", fontSize = 54.sp, color = Gold, fontWeight = FontWeight.ExtraBold)
+                Spacer(Modifier.width(12.dp))
+                Column(Modifier.padding(bottom = 9.dp)) {
+                    Text(w.desc, color = Gold, fontSize = 17.sp, fontWeight = FontWeight.Bold)
+                    Text("H ${w.high}° · L ${w.low}°", color = GoldDim, fontSize = 13.sp)
+                }
+            }
+            Spacer(Modifier.height(6.dp))
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                w.days.forEach { d ->
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Text(d.label, color = GoldDim, fontSize = 10.sp)
+                        Text(when { d.isSnow -> "❄"; d.cond == "Rain" -> "🌧"; d.cond == "Clouds" -> "☁"; else -> "☀" }, fontSize = 16.sp)
+                        Text("${d.high}°", color = Gold, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+                        Text("${d.low}°", color = GoldDim, fontSize = 15.sp)
+                    }
+                }
+            }
+            Spacer(Modifier.height(12.dp))
+            CompactPrecip(w, depthCm)
+            Spacer(Modifier.height(10.dp))
+            CompactWindAir(w)
+            Spacer(Modifier.height(10.dp))
+            CompactSki(skiData, units, onRetry = { skiData = null; skiNonce++ }) { r ->
+                isGps = false; saveCity(r.lat, r.lon, r.name); loadLatLon(r.lat, r.lon, r.name)
+            }
+            Spacer(Modifier.height(6.dp))
         }
         Text("Live data · OpenWeatherMap", color = Grey, fontSize = 11.sp, modifier = Modifier.align(Alignment.CenterHorizontally).padding(bottom = 8.dp))
         LaunchedEffect(skiNonce) {
@@ -744,6 +770,78 @@ class MainActivity : ComponentActivity() {
                 skiData = try {
                     RESORTS.map { r -> async { r to Api.load(r.lat, r.lon, r.name, u) } }.awaitAll()
                 } catch (e: Exception) { emptyList() }
+            }
+        }
+    }
+}
+
+@Composable fun MiniStat(label: String, value: String, highlight: Boolean = false) {
+    Column {
+        Text(label, color = GoldDim, fontSize = 10.sp)
+        Text(value, color = if (highlight) Gold else Color.White, fontSize = 14.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+    }
+}
+
+// Compact precipitation block for the one-screen layout: today's
+// rate / chance / type, plus the snow depth when there is one.
+@Composable fun CompactPrecip(w: Wx, depthCm: Float) {
+    Column(Modifier.fillMaxWidth()) {
+        Text("PRECIPITATION", color = Gold, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+        Spacer(Modifier.height(4.dp))
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            MiniStat("RATE", if (w.imp()) String.format("%.2f IN/DAY", w.precipInPerDay) else String.format("%.1f MM/DAY", w.precipInPerDay), highlight = true)
+            MiniStat("CHANCE", "${w.popPct}%")
+            MiniStat("TYPE", if (w.isSnow) "SNOW" else if (w.precipInPerDay > 0) "RAIN" else "NONE")
+            if (depthCm >= 1f) MiniStat("SNOW DEPTH",
+                if (w.imp()) String.format("%.0f IN · %s", depthCm / 2.54f, snowLevel(depthCm))
+                else String.format("%.0f CM · %s", depthCm, snowLevel(depthCm)), highlight = true)
+        }
+    }
+}
+
+// Compact wind & air block: wind speed/direction, gust, AQI, visibility.
+@Composable fun CompactWindAir(w: Wx) {
+    Column(Modifier.fillMaxWidth()) {
+        Text("WIND & AIR", color = Gold, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+        Spacer(Modifier.height(4.dp))
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            MiniStat("WIND", "${w.windMph} ${w.wU()} ${w.windDir}", highlight = true)
+            MiniStat("GUST", if (w.gustMph > 0) "${w.gustMph} ${w.wU()}" else "--")
+            MiniStat("AQI", w.aqi)
+            MiniStat("VISIBILITY", if (w.visibilityMi >= 0) String.format("%.1f %s", w.visibilityMi, if (w.imp()) "MI" else "KM") else "--")
+        }
+    }
+}
+
+// Compact ski block: the 8 Tahoe resorts as a 4x2 grid — name,
+// temperature, new snow. Tap a cell to open that resort as the place.
+@Composable fun CompactSki(data: List<Pair<Resort, Wx>>?, units: String, onRetry: () -> Unit = {}, onOpen: (Resort) -> Unit) {
+    Column(Modifier.fillMaxWidth()) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("SKI PACK · TAHOE", color = Gold, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+            if (data == null) Text("  loading…", color = Grey, fontSize = 12.sp)
+        }
+        if (data != null && data.isEmpty()) {
+            Text("Couldn't load resorts — tap to retry", color = Color.White, fontSize = 13.sp,
+                modifier = Modifier.clickable { onRetry() }.padding(top = 4.dp))
+        }
+        if (!data.isNullOrEmpty()) {
+            Spacer(Modifier.height(4.dp))
+            data.chunked(4).forEach { rowResorts ->
+                Row(Modifier.fillMaxWidth()) {
+                    rowResorts.forEach { (r, rw) ->
+                        val shortName = when (r.name) { "Palisades Tahoe" -> "Palisades"; "Sierra-at-Tahoe" -> "Sierra"; else -> r.name }
+                        val snowTxt = when {
+                            rw.precipInPerDay <= 0.0 -> "—"
+                            rw.isSnow -> "≈" + (if (rw.units == "imperial") String.format("%.1f IN", rw.precipInPerDay * 10) else String.format("%.0f CM", rw.precipInPerDay))
+                            else -> "rain"
+                        }
+                        Column(Modifier.weight(1f).clickable { onOpen(r) }.padding(vertical = 3.dp)) {
+                            Text(shortName, color = Color.White, fontSize = 11.sp, maxLines = 1)
+                            Text("${rw.temp}° · $snowTxt", color = Gold, fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                        }
+                    }
+                }
             }
         }
     }

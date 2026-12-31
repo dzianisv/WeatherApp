@@ -163,17 +163,14 @@ snap captures/cap-overview.png
 adb shell screenrecord --size 540x960 --time-limit 6 /sdcard/anim1.mp4 >/dev/null 2>&1 || true
 adb pull /sdcard/anim1.mp4 captures/animation1.mp4 >/dev/null 2>&1 || true
 
-# Sections in order: Temperature, Precipitation, Air, Ski Pack.
-# Targets: Temperature's figure + big number sit above its title
-# (target 1000), Air's figure + vane above its title (1150), Ski's
-# title row needs clearance from the pinned toggle (560).
-snap_section captures/cap-temperature.png Temperature 1000
-snap_section captures/cap-precipitation.png Precipitation
-snap_section captures/cap-air.png Air 1150
+# v0.5.32: the app is ONE screen with no scroll (Den) — the overview
+# shot above IS the whole app. Wait for the ski grid to load, then
+# take the definitive full-screen shot.
 sleep 8
-snap_section captures/cap-ski.png "Ski Pack" 560
+dismiss_anr
+snap captures/cap-overview.png
 
-# The header stays pinned above the scroll — Search opens from anywhere.
+# Search opens from the pinned header.
 adb shell uiautomator dump /sdcard/ui.xml
 adb pull /sdcard/ui.xml /tmp/ui.xml
 python3 - <<'PY'
@@ -209,8 +206,7 @@ dismiss_anr
 snap captures/cap-search.png
 
 # Second pass: the snowdrift man only exists in a snow scene. Re-seed to
-# Kirkwood (7,800 ft) where the storm is all snow, open Precipitation and
-# drag the day scrubber to the end so the drift is at its deepest.
+# Kirkwood (7,800 ft) where the storm is all snow.
 adb shell am force-stop app.weatherapp
 cat > /tmp/weatherapp.xml <<'XML'
 <?xml version='1.0' encoding='utf-8' standalone='yes' ?>
@@ -237,11 +233,13 @@ for i in 1 2 3 4; do
   fi
 done
 sleep 4
-# Animation proof: 6 seconds of the Overview scene (Cheburashka walking
-# the drift), recorded at the top of the screen.
+# Animation proof: 6 seconds of the scene (Cheburashka walking the
+# drift), then the full Kirkwood screen — scene, panels and ski grid
+# in one shot.
 adb shell screenrecord --size 540x960 --time-limit 6 /sdcard/anim.mp4 >/dev/null 2>&1 || true
 adb pull /sdcard/anim.mp4 captures/animation.mp4 >/dev/null 2>&1 || true
+sleep 6
 dismiss_anr
-snap_section captures/cap-precipitation-snow.png Precipitation
+snap captures/cap-overview-snow.png
 ls -la captures/
 

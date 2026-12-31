@@ -59,6 +59,7 @@ jobs:
   captures:
     needs: release
     uses: ./.github/workflows/screenshots.yml
+    secrets: inherit # called workflows get NO secrets by default — without this the capture build has no OpenWeather key (v0.5.46 gate failure)
 
   # Release page completion + production promotion, GATED on the smoke
   # verdict: a failing build is never promoted (PRD release requirement).

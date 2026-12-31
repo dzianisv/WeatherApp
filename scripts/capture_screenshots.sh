@@ -194,9 +194,9 @@ import re
 xml = open('/tmp/ui.xml').read()
 m = re.search(r'content-desc="Time slider"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', xml)
 if m:
-    # track sits 12dp into the 38dp slider box: ~19% below its top
+    # track sits 12dp into the 26dp slider box: ~46% below its top
     top, bot = int(m.group(2)), int(m.group(4))
-    print(top + int((bot - top) * 0.32))
+    print(top + int((bot - top) * 0.46))
 else:
     print(880)
 PY

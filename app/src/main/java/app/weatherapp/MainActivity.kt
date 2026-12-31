@@ -793,7 +793,7 @@ class MainActivity : ComponentActivity() {
             // slide and the hour slider came back — fixed blocks now
             // measure ~325dp; budget 336 with an 88dp floor fits the
             // short emulator, tall phones hit the 400dp cap.
-            val sceneH = (maxHeight - 348.dp).coerceIn(88.dp, 400.dp)
+            val sceneH = (maxHeight - 336.dp).coerceIn(88.dp, 400.dp)
             Column(Modifier.fillMaxSize()) {
             val windMphEq = if (w.imp()) w.windMph.toFloat() else w.windMph / 1.609f
             val dirDeg = when (w.windDir) { "N" -> 270f; "NE" -> 315f; "E" -> 0f; "SE" -> 45f; "S" -> 90f; "SW" -> 135f; "W" -> 180f; else -> 225f }
@@ -847,12 +847,13 @@ class MainActivity : ComponentActivity() {
                 }
             }
             Spacer(Modifier.height(6.dp))
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            Row(Modifier.fillMaxWidth().padding(horizontal = 10.dp)) {
                 w.days.forEachIndexed { di, d ->
                     val sel = slot != null && slot.dayIdx == di
                     val colBg by animateColorAsState(if (sel) Gold.copy(alpha = 0.16f) else Color.Transparent, label = "dayhl")
+                    val dayW = if (w.slots.isEmpty()) 1f else max(1, slots.count { it.dayIdx == di }).toFloat()
                     Column(horizontalAlignment = Alignment.CenterHorizontally,
-                        modifier = Modifier.clip(RoundedCornerShape(8.dp)).background(colBg)
+                        modifier = Modifier.weight(dayW).clip(RoundedCornerShape(8.dp)).background(colBg)
                             .clickable {
                                 val noon = slots.indexOfFirst { it.dayIdx == di && it.hour >= 12 }
                                 val target = if (noon >= 0) noon else slots.indexOfFirst { s -> s.dayIdx == di }
@@ -913,8 +914,7 @@ class MainActivity : ComponentActivity() {
     var dragging by remember { mutableStateOf(false) }
     val thumbR by animateFloatAsState(if (dragging) 11f else 8.5f, animationSpec = tween(160), label = "thumbR")
     val bounds = remember(slots) { slots.indices.filter { it > 0 && slots[it].dayIdx != slots[it - 1].dayIdx } }
-    BoxWithConstraints(modifier.height(38.dp).semantics { contentDescription = "Time slider" }) {
-        val widthDp = maxWidth
+    BoxWithConstraints(modifier.height(26.dp).semantics { contentDescription = "Time slider" }) {
         Canvas(Modifier.fillMaxSize().pointerInput(slots.size) {
             val padPx = 10.dp.toPx()
             fun idxAt(x: Float) = ((x - padPx) / (size.width - 2 * padPx) * (slots.size - 1)).roundToInt().coerceIn(0, slots.size - 1)
@@ -943,12 +943,10 @@ class MainActivity : ComponentActivity() {
             drawCircle(Gold, radius = thumbR.dp.toPx(), center = Offset(tx, cy))
             drawCircle(Bg, radius = 3.2.dp.toPx(), center = Offset(tx, cy))
         }
-        for (b in bounds) {
-            val frac = b.toFloat() / (slots.size - 1)
-            val lx = (10.dp + (widthDp - 20.dp) * frac - 10.dp).coerceIn(0.dp, widthDp - 26.dp)
-            Text(slots[b].dayLabel.take(3), color = Grey, fontSize = 8.sp,
-                modifier = Modifier.offset(x = lx, y = 25.dp))
-        }
+        // No day labels here: the week strip below IS the day scale —
+        // its columns are weighted by each day's slot count and inset
+        // to the track, so every tick lands exactly on a column edge
+        // (Den, 2026-12-30: the labels were listed twice — merge them).
     }
 }
 

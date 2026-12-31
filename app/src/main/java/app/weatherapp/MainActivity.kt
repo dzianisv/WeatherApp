@@ -739,7 +739,7 @@ class MainActivity : ComponentActivity() {
             Column(Modifier.weight(1f)) {
                 Text("${w.temp}${w.tU()}", color = Gold, fontSize = 34.sp, fontWeight = FontWeight.ExtraBold)
                 Text(w.desc, color = Color.White, fontSize = 13.sp)
-                Text(if (isGps) "GPS · ${w.place}" else w.place, color = Grey, fontSize = 12.sp, modifier = Modifier.clickable { saveGps(); loadFromGps() })
+                Text((if (isGps) "GPS · ${w.place}" else w.place) + "  ·  H ${w.high}° · L ${w.low}°", color = Grey, fontSize = 12.sp, modifier = Modifier.clickable { saveGps(); loadFromGps() })
             }
             Text("Search city", color = Gold, fontSize = 15.sp, modifier = Modifier.clickable { showSearch = true })
         }
@@ -754,8 +754,13 @@ class MainActivity : ComponentActivity() {
             // The scene's height is computed, not weighted (v0.5.35):
             // whatever the fixed blocks below don't need, bounded so
             // the layout can neither starve the scene on a short
-            // screen nor overflow it. Fixed blocks measure ~330dp.
-            val sceneH = (maxHeight - 330.dp).coerceIn(110.dp, 330.dp)
+            // screen nor overflow it. The fixed blocks measure ~380dp
+            // (calibrated on the v0.5.35 capture, where a 330dp budget
+            // overflowed by exactly the ski grid's height). Short
+            // screens (<600dp of content) drop the ski grid's second
+            // row — all 8 resorts stay one tap away on the Ski screen.
+            val compact = maxHeight < 600.dp
+            val sceneH = (maxHeight - 380.dp).coerceIn(100.dp, 330.dp)
             Column(Modifier.fillMaxSize()) {
             val windMphEq = if (w.imp()) w.windMph.toFloat() else w.windMph / 1.609f
             val dirDeg = when (w.windDir) { "N" -> 270f; "NE" -> 315f; "E" -> 0f; "SE" -> 45f; "S" -> 90f; "SW" -> 135f; "W" -> 180f; else -> 225f }
@@ -766,15 +771,10 @@ class MainActivity : ComponentActivity() {
             PrecipDisc(isSnow = w.isSnow, rateInPerDay = w.precipInPerDay, depthCm = depthCm,
                 windMph = windMphEq, windDirX = windDirX, manVisible = true,
                 imperial = w.imp(), tempC = tempCOf(w), modifier = Modifier.fillMaxWidth().height(sceneH))
-            // No second big temperature (v0.5.34): the header already
-            // carries it, and the duplicate row starved the scene on
-            // short screens — in the v0.5.33 capture the disc was a
-            // 40dp sliver with Cheburashka's head peeking over the
-            // dome. The freed height goes to the animation.
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
-                Text(w.desc, color = Gold, fontSize = 16.sp, fontWeight = FontWeight.Bold)
-                Text("  ·  H ${w.high}° · L ${w.low}°", color = GoldDim, fontSize = 14.sp)
-            }
+            // No description row under the scene (v0.5.34/36): the
+            // header already shows the description and now also H/L —
+            // every duplicated row starved the scene or, worse,
+            // overflowed the screen (v0.5.35 lost the ski grid).
             Spacer(Modifier.height(6.dp))
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                 w.days.forEach { d ->
@@ -791,7 +791,7 @@ class MainActivity : ComponentActivity() {
             Spacer(Modifier.height(10.dp))
             CompactWindAir(w)
             Spacer(Modifier.height(10.dp))
-            CompactSki(skiData, units, onRetry = { skiData = null; skiNonce++ },
+            CompactSki(skiData, units, compact = compact, onRetry = { skiData = null; skiNonce++ },
                 onOpenScreen = { showSki = true }) { r ->
                 isGps = false; saveCity(r.lat, r.lon, r.name); loadLatLon(r.lat, r.lon, r.name)
             }
@@ -851,7 +851,7 @@ class MainActivity : ComponentActivity() {
 // Compact ski block: the 8 Tahoe resorts as a 4x2 grid — name,
 // temperature, new snow. Tap a cell to open that resort as the place;
 // "Open ›" opens the full Ski screen.
-@Composable fun CompactSki(data: List<Pair<Resort, Wx>>?, units: String, onRetry: () -> Unit = {}, onOpenScreen: () -> Unit = {}, onOpen: (Resort) -> Unit) {
+@Composable fun CompactSki(data: List<Pair<Resort, Wx>>?, units: String, compact: Boolean = false, onRetry: () -> Unit = {}, onOpenScreen: () -> Unit = {}, onOpen: (Resort) -> Unit) {
     Column(Modifier.fillMaxWidth()) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text("SKI PACK · TAHOE", color = Gold, fontSize = 13.sp, fontWeight = FontWeight.Bold)
@@ -865,7 +865,7 @@ class MainActivity : ComponentActivity() {
         }
         if (!data.isNullOrEmpty()) {
             Spacer(Modifier.height(4.dp))
-            data.chunked(4).forEach { rowResorts ->
+            data.chunked(4).let { if (compact) it.take(1) else it }.forEach { rowResorts ->
                 Row(Modifier.fillMaxWidth()) {
                     rowResorts.forEach { (r, rw) ->
                         val shortName = when (r.name) { "Palisades Tahoe" -> "Palisades"; "Sierra-at-Tahoe" -> "Sierra"; else -> r.name }

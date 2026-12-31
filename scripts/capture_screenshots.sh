@@ -104,17 +104,30 @@ adb install -r app/build/outputs/apk/debug/app-debug.apk
 # coming back mid-run (v0.5.31 runs 1-2: dismissed for one shot, back
 # for the next). The captures never need a launcher — disable it and
 # the ANR source is gone. am start still launches the app directly.
-adb shell pm disable com.google.android.apps.nexuslauncher >/dev/null 2>&1 || true
-adb shell pm disable com.android.launcher3 >/dev/null 2>&1 || true
+# v0.5.37 run: the dialog was back on every shot — the plain disable
+# evidently did not stick, and ensure_clean treated a FAILED dump as
+# "clean" (a dump fails precisely while a system dialog is up, so the
+# check passed blind). Both holes are closed below: disable-user +
+# force-stop, re-applied right before the captures, and a failed dump
+# now counts as dirty, never clean.
+disable_launcher() {
+  for pkg in com.google.android.apps.nexuslauncher com.android.launcher3; do
+    adb shell pm disable-user --user 0 $pkg >/dev/null 2>&1 || true
+    adb shell pm disable $pkg >/dev/null 2>&1 || true
+    adb shell am force-stop $pkg >/dev/null 2>&1 || true
+  done
+}
+disable_launcher
 
 # ensure_clean — dismiss until a fresh dump proves no ANR dialog is up;
-# call right before every screencap.
+# call right before every screencap. A failed dump/pull is DIRTY (the
+# ANR dialog itself blocks uiautomator), so it retries like a hit.
 ensure_clean() {
-  for i in 1 2 3 4; do
+  for i in 1 2 3 4 5; do
     dismiss_anr
-    adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1 || return 0
-    adb pull /sdcard/ui.xml /tmp/ui.xml >/dev/null 2>&1 || return 0
-    grep -q "isn't responding" /tmp/ui.xml || return 0
+    if adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1 && adb pull /sdcard/ui.xml /tmp/ui.xml >/dev/null 2>&1; then
+      grep -q "isn't responding" /tmp/ui.xml || return 0
+    fi
     sleep 1
   done
 }
@@ -154,6 +167,7 @@ for i in 1 2 3 4; do
   fi
 done
 sleep 4
+disable_launcher
 dismiss_anr
 snap captures/cap-overview.png
 
@@ -260,6 +274,7 @@ adb shell screenrecord --size 540x960 --time-limit 6 /sdcard/anim.mp4 >/dev/null
 adb pull /sdcard/anim.mp4 captures/animation.mp4 >/dev/null 2>&1 || true
 sleep 6
 dismiss_anr
+disable_launcher
 snap captures/cap-overview-snow.png
 ls -la captures/
 

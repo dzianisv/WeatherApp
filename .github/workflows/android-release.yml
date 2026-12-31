@@ -67,6 +67,7 @@ jobs:
     needs: [release, captures]
     runs-on: ubuntu-latest
     steps:
+      - uses: actions/checkout@v4 # the promote script lives in the repo — without a checkout this job's workspace is empty
       - uses: actions/download-artifact@v4
         with: { name: captures, path: captures }
       - name: Smoke gate

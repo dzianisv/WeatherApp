@@ -209,6 +209,8 @@ adb shell input swipe 480 $SLIDER 830 $SLIDER 600
 sleep 2
 dismiss_anr
 snap captures/cap-slider.png
+adb shell uiautomator dump /sdcard/ui-slider.xml >/dev/null 2>&1
+adb pull /sdcard/ui-slider.xml captures/ui-slider.xml >/dev/null 2>&1
 adb shell input swipe 830 $SLIDER 300 $SLIDER 600
 sleep 1
 
@@ -325,6 +327,21 @@ checks = {
     "Time slider": any(d == "Time slider" for t, d, b in nodes),
     "5+ day columns": sum(1 for t in texts if t in ("TODAY", "MON", "TUE", "WED", "THU", "FRI", "SAT", "SUN")) >= 5,
 }
+# Slider readout after the drag (Den, 2027-01-01): it must show the
+# weekday + calendar date + time of the pointed slot, e.g.
+# "SUN JAN 3 - 19:00 - 31F". Separators are locale glyphs; match the
+# stable parts: a month abbrev and an HH:00 time in one text node.
+import re, os
+readout_ok = False
+if os.path.exists('captures/ui-slider.xml'):
+    try:
+        stree = ET.parse('captures/ui-slider.xml')
+        stexts = [n.get('text', '') for n in stree.getroot().iter('node') if n.get('text')]
+        readout_ok = any(re.search(r'(JAN|FEB|MAR|APR|MAY|JUN|JUL|AUG|SEP|OCT|NOV|DEC) \d{1,2}', t)
+                         and re.search(r'\d{1,2}:00', t) for t in stexts)
+    except Exception:
+        readout_ok = False
+checks["Slider date+time readout"] = readout_ok
 lines = [("PASS " if ok else "FAIL ") + name for name, ok in checks.items()]
 verdict = "SMOKE " + ("PASS" if all(checks.values()) else "FAIL")
 open('captures/smoke.txt', 'w').write(verdict + "\n" + "\n".join(lines) + "\n")

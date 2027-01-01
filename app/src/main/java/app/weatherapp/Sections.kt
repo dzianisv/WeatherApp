@@ -12,6 +12,7 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.clickable
@@ -121,6 +122,7 @@ import kotlin.math.*
             }
             awaitEachGesture {
                 val down = awaitFirstDown(requireUnconsumed = false)
+                down.consume()
                 dragging = true
                 onValue(idxAt(down.position.x))
                 do {
@@ -137,12 +139,35 @@ import kotlin.math.*
             val tx = xAt(centerFrac(value))
             drawLine(Color(0xFF3A3A42), Offset(pad, cy), Offset(size.width - pad, cy), strokeWidth = 3.dp.toPx(), cap = StrokeCap.Round)
             drawLine(Gold, Offset(pad, cy), Offset(tx, cy), strokeWidth = 3.dp.toPx(), cap = StrokeCap.Round)
-            for (d in 1 until numDays) {
-                val bx = xAt(d.toFloat() / numDays)
-                drawLine(Color(0xFF8A8A92), Offset(bx, cy - 5.dp.toPx()), Offset(bx, cy + 5.dp.toPx()), strokeWidth = 2.dp.toPx())
+            // One tick per day, at the CENTER of the day's segment —
+            // directly under the day's label in the strip (Den,
+            // 2027-01-01: boundary ticks sat half a segment away from
+            // the labels and read as misaligned). Same math as the
+            // strip: equal segments over the same 10dp-inset span.
+            val pickedDay = dayIds.indexOf(slots[value].dayIdx)
+            for (d in 0 until numDays) {
+                val bx = xAt((d + 0.5f) / numDays)
+                val picked = d == pickedDay
+                drawLine(if (picked) Gold else Color(0xFF8A8A92), Offset(bx, cy - if (picked) 7.dp.toPx() else 5.dp.toPx()),
+                    Offset(bx, cy + if (picked) 7.dp.toPx() else 5.dp.toPx()), strokeWidth = 2.dp.toPx())
             }
             drawCircle(Gold, radius = thumbR.dp.toPx(), center = Offset(tx, cy))
             drawCircle(Bg, radius = 3.2.dp.toPx(), center = Offset(tx, cy))
+        }
+        // While dragging, a bubble follows the thumb with the exact
+        // date + time it points at (Den, 2027-01-01). Drawn as an
+        // overlay above the track — no layout height, no budget cost.
+        if (dragging) {
+            val s = slots.getOrNull(value)
+            if (s != null) {
+                val thumbX = 10.dp + (maxWidth - 20.dp) * centerFrac(value)
+                Text("${s.dayLabel} ${s.dateLabel} · %02d:00".format(s.hour),
+                    color = Gold, fontSize = 13.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center,
+                    modifier = Modifier.width(118.dp)
+                        .offset(x = (thumbX - 59.dp).coerceIn(0.dp, maxWidth - 118.dp), y = (-38).dp)
+                        .background(Color(0xFF2A2A31), RoundedCornerShape(8.dp))
+                        .padding(vertical = 5.dp))
+            }
         }
     }
 }

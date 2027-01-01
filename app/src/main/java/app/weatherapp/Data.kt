@@ -60,7 +60,19 @@ import kotlin.math.*
 data class DayF(val label: String, val high: Int, val low: Int, val cond: String,
                 val popPct: Int, val precipInPerDay: Double, val isSnow: Boolean, val windMax: Int)
 data class HourSlot(val hour: Int, val temp: Int, val precip: Double, val isSnow: Boolean, val popPct: Int,
-                    val dayIdx: Int = 0, val dayLabel: String = "")
+                    val dayIdx: Int = 0, val dayLabel: String = "", val dateLabel: String = "")
+
+// "2027-01-02" -> "JAN 2" (the slider readout shows the calendar date
+// next to the weekday — Den, 2027-01-01: he must see WHICH date and
+// time the slider points at).
+val MONTHS_SHORT = arrayOf("JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "OCT", "NOV", "DEC")
+fun dateLabelOf(key: String): String {
+    val p = key.split("-")
+    if (p.size != 3) return ""
+    val m = p[1].toIntOrNull() ?: return ""
+    val d = p[2].toIntOrNull() ?: return ""
+    return "${MONTHS_SHORT[(m - 1).coerceIn(0, 11)]} $d"
+}
 data class Wx(val place: String, val temp: Int, val feels: Int, val high: Int, val low: Int,
               val humidity: Int, val dewPoint: Int, val pressure: Int, val visibilityMi: Double,
               val windMph: Int, val gustMph: Int, val windDir: String, val cond: String,
@@ -251,7 +263,8 @@ object Api {
         val allSlots = (0 until list.length()).map { i ->
             val di = (dateToIdx[localDateKey(list.getJSONObject(i).getLong("dt"))] ?: 0)
                 .coerceIn(0, max(0, days.size - 1))
-            mkSlot(i).copy(dayIdx = di, dayLabel = days.getOrNull(di)?.label ?: "")
+            mkSlot(i).copy(dayIdx = di, dayLabel = days.getOrNull(di)?.label ?: "",
+                dateLabel = dateLabelOf(localDateKey(list.getJSONObject(i).getLong("dt"))))
         }
         Wx(
             place = cur.optString("name", fallbackName).ifBlank { fallbackName },

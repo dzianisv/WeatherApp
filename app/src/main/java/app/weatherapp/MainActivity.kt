@@ -247,10 +247,10 @@ class MainActivity : ComponentActivity() {
             if (slots.isNotEmpty()) {
                 Column(Modifier.fillMaxWidth().padding(top = 2.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        val lbl = slot?.let { "${it.dayLabel} · %02d:00".format(it.hour) } ?: "NOW"
+                        val lbl = slot?.let { "${it.dayLabel} ${it.dateLabel} · %02d:00".format(it.hour) } ?: "NOW"
                         val tmp = slot?.temp ?: w.temp
                         Text("$lbl · $tmp${w.tU()}", color = if (slot != null) Gold else Grey, fontSize = 15.sp,
-                            fontWeight = FontWeight.Bold, modifier = Modifier.width(196.dp))
+                            fontWeight = FontWeight.Bold, modifier = Modifier.width(236.dp))
                         Spacer(Modifier.weight(1f))
                         if (slot != null) Text("LIVE", color = Gold, fontSize = 13.sp, fontWeight = FontWeight.Bold,
                             modifier = Modifier.clickable { scrubIdx = null })

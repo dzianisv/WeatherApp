@@ -27,16 +27,24 @@ This section is the live product spec; the v0.2 wireframe PRD below is history.
 
 ## Timeline slider
 8. ONE slider for hours AND days — all 5 forecast days on a single thin
-   custom track with a ring thumb and day-boundary ticks.
-9. The picked moment is unmistakable: readout "DAY · HH:00 · temp" in
-   large type, the picked day highlighted in the week strip, and the
-   scene + precipitation block glide (animated transition) to that
-   moment. Snow depth accumulates up to the picked moment.
+   custom track with a ring thumb and one tick per day.
+9. The picked moment is unmistakable: readout "DAY MON D · HH:00 · temp"
+   (weekday + calendar date + time) in large type, the picked day
+   highlighted in the week strip, and the scene + precipitation block
+   glide (animated transition) to that moment. Snow depth accumulates
+   up to the picked moment. While dragging, a bubble follows the thumb
+   showing the same date + time, updating live. (Den, 2027-01-01: "when
+   I move it I have to see somehow status which date and time it
+   shows.")
 10. A LIVE chip returns to current conditions. Tapping a day in the week
     strip jumps the slider to that day.
 11. Day labels appear ONCE: the week strip is the slider's day scale —
     no second label row under the track. (Den, 2026-12-30: "There are 2
-    times Days labels listed, let's align and merge them.")
+    times Days labels listed, let's align and merge them.") Each day's
+    tick sits at the CENTER of that day's strip segment, directly under
+    its label — same segment math (equal segments, same inset) for the
+    track and the strip. (Den, 2027-01-01: boundary ticks sat half a
+    segment from the labels and read as misaligned.)
 
 ## Precipitation / Wind & Air blocks
 12. PRECIPITATION: RATE (in/day or mm/day) / CHANCE % / TYPE (SNOW/RAIN/
@@ -63,8 +71,10 @@ This section is the live product spec; the v0.2 wireframe PRD below is history.
 17. Every release passes an automated smoke gate on the emulator
     captures BEFORE promotion to production: the UI hierarchy dump must
     contain PRECIPITATION, WIND & AIR, RATE, VISIBILITY, the Time
-    slider and >= 5 day columns, all within screen bounds
-    (captures/smoke.txt, produced by scripts/capture_screenshots.sh).
+    slider and >= 5 day columns, all within screen bounds, and the
+    post-drag dump must show the slider readout with a calendar date
+    and time (captures/smoke.txt, produced by
+    scripts/capture_screenshots.sh).
     A build that fails the gate is deleted, never promoted.
 18. The GitHub release page is complete — screenshots + animation
     embedded and attached — BEFORE the release is reported done.

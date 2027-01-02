@@ -303,10 +303,17 @@ ls -la captures/
 # capture the main screen in Russian. Runs LAST so the EN passes are
 # untouched. The smoke gate below asserts the RU labels are composed,
 # on-screen and unclipped.
-adb shell setprop persist.sys.locale ru-RU
-adb shell stop; sleep 3; adb shell start
+# NOTE: a framework stop/start is NOT enough — on the user emulator
+# image shell cannot stop init, so the locale never applied and the
+# v0.5.53 RU capture came back in English (gate caught it). A full
+# reboot after setting the persistent prop is the reliable route.
+adb root >/dev/null 2>&1 || true
+sleep 2
 adb wait-for-device
-for i in $(seq 1 40); do
+adb shell setprop persist.sys.locale ru-RU
+adb reboot
+adb wait-for-device
+for i in $(seq 1 60); do
   [ "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = "1" ] && break
   sleep 3
 done

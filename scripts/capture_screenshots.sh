@@ -298,6 +298,38 @@ snap captures/cap-overview-snow.png
 ls -la captures/
 
 
+# --- Russian locale pass (localization smoke, Den 2027-01-01) ---
+# Switch the system locale, soft-restart the framework, relaunch and
+# capture the main screen in Russian. Runs LAST so the EN passes are
+# untouched. The smoke gate below asserts the RU labels are composed,
+# on-screen and unclipped.
+adb shell setprop persist.sys.locale ru-RU
+adb shell stop; sleep 3; adb shell start
+adb wait-for-device
+for i in $(seq 1 40); do
+  [ "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = "1" ] && break
+  sleep 3
+done
+sleep 5
+disable_launcher
+adb shell am force-stop app.weatherapp
+adb shell am start -n app.weatherapp/.MainActivity
+for i in 1 2 3 4; do
+  sleep 8
+  adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1
+  adb pull /sdcard/ui.xml /tmp/ui.xml >/dev/null 2>&1
+  if grep -q "Не удалось загрузить погоду" /tmp/ui.xml; then
+    adb shell input tap 300 1015
+  else
+    break
+  fi
+done
+ensure_clean
+snap captures/cap-overview-ru.png
+adb shell uiautomator dump /sdcard/ui-ru.xml >/dev/null 2>&1
+adb pull /sdcard/ui-ru.xml captures/ui-ru.xml >/dev/null 2>&1
+adb shell setprop persist.sys.locale en-US
+
 # SMOKE GATE (PRD release requirement, Den 2026-12-30): the main
 # screen must contain every block, composed and on-screen. A build
 # that fails this is deleted, never promoted. The verdict lands in
@@ -342,6 +374,34 @@ if os.path.exists('captures/ui-slider.xml'):
     except Exception:
         readout_ok = False
 checks["Slider date+time readout"] = readout_ok
+# Russian locale pass: labels composed, on-screen, nothing clipped
+# past the right screen edge.
+ru_ok = False
+if os.path.exists('captures/ui-ru.xml'):
+    try:
+        rtree = ET.parse('captures/ui-ru.xml')
+        rnodes = [(n.get('text', ''), n.get('bounds', '')) for n in rtree.getroot().iter('node')]
+        rtexts = [t for t, b in rnodes if t]
+        def ru_on_screen(label):
+            for t, b in rnodes:
+                if t == label and b:
+                    ys = [int(x) for x in b.replace('][', ',').strip('[]').split(',')]
+                    return ys[3] <= 1920
+            return False
+        def ru_unclipped():
+            for t, b in rnodes:
+                if t and b:
+                    xs = [int(x) for x in b.replace('][', ',').strip('[]').split(',')]
+                    if xs[2] > 1080:
+                        return False
+            return True
+        ru_ok = ("ОСАДКИ" in rtexts and ru_on_screen("ОСАДКИ")
+                 and any(t == "ВЕТЕР И ВОЗДУХ" for t in rtexts)
+                 and any(t == "СЕГОДНЯ" for t in rtexts)
+                 and ru_unclipped())
+    except Exception:
+        ru_ok = False
+checks["Russian locale screen"] = ru_ok
 lines = [("PASS " if ok else "FAIL ") + name for name, ok in checks.items()]
 verdict = "SMOKE " + ("PASS" if all(checks.values()) else "FAIL")
 open('captures/smoke.txt', 'w').write(verdict + "\n" + "\n".join(lines) + "\n")

@@ -95,7 +95,7 @@ class MainActivity : ComponentActivity() {
         val u = units
         scope.launch {
             error = null
-            try { wx = Api.load(lat, lon, name, u) } catch (e: Exception) { error = "Couldn't load weather: ${e.message}" }
+            try { wx = Api.load(lat, lon, name, u) } catch (e: Exception) { error = Loc.s("load_error") + ": ${e.message}" }
         }
     }
     fun loadFromGps() {
@@ -124,8 +124,8 @@ class MainActivity : ComponentActivity() {
 
     if (!Api.hasKey) {
         Column(Modifier.fillMaxSize().background(Bg).padding(24.dp), verticalArrangement = Arrangement.Center) {
-            Text("API key missing", color = Gold, fontSize = 24.sp, fontWeight = FontWeight.Bold)
-            Text("This build has no OpenWeather key compiled in (CI secret OPENWEATHER_API_KEY is empty). Add the key and rebuild.",
+            Text(Loc.s("api_key_missing"), color = Gold, fontSize = 24.sp, fontWeight = FontWeight.Bold)
+            Text(Loc.s("api_key_body"),
                 color = Color.White, modifier = Modifier.padding(top = 12.dp))
         }
         return
@@ -139,21 +139,21 @@ class MainActivity : ComponentActivity() {
         // Permission primer (wireframe A)
         Column(Modifier.fillMaxSize().background(Bg).padding(24.dp), verticalArrangement = Arrangement.Center,
             horizontalAlignment = Alignment.CenterHorizontally) {
-            Text("Weather where you are", color = Color.White, fontSize = 30.sp, fontWeight = FontWeight.Bold)
-            Text("Your location is used only to show local weather. Nothing is stored or shared.",
+            Text(Loc.s("onboarding_title"), color = Color.White, fontSize = 30.sp, fontWeight = FontWeight.Bold)
+            Text(Loc.s("onboarding_body"),
                 color = Grey, modifier = Modifier.padding(top = 12.dp))
             Button(onClick = { askedPerm = true; saveGps(); permLauncher.launch(arrayOf(Manifest.permission.ACCESS_COARSE_LOCATION, Manifest.permission.ACCESS_FINE_LOCATION)) },
                 colors = ButtonDefaults.buttonColors(containerColor = Gold, contentColor = Color.Black),
-                modifier = Modifier.padding(top = 24.dp).fillMaxWidth()) { Text("Use my location") }
-            TextButton(onClick = { askedPerm = true; prefs.edit().putBoolean("onboarded", true).apply(); showSearch = true }) { Text("Choose a city instead", color = Blue) }
+                modifier = Modifier.padding(top = 24.dp).fillMaxWidth()) { Text(Loc.s("use_my_location")) }
+            TextButton(onClick = { askedPerm = true; prefs.edit().putBoolean("onboarded", true).apply(); showSearch = true }) { Text(Loc.s("choose_city_instead"), color = Blue) }
         }
         return
     }
     if (error != null && wx == null) {
         Column(Modifier.fillMaxSize().background(Bg).padding(24.dp), verticalArrangement = Arrangement.Center) {
             Text(error!!, color = Color.White)
-            Button(onClick = { error = null; loadFromGps() }, modifier = Modifier.padding(top = 16.dp)) { Text("Retry") }
-            TextButton(onClick = { showSearch = true }) { Text("Search a city", color = Blue) }
+            Button(onClick = { error = null; loadFromGps() }, modifier = Modifier.padding(top = 16.dp)) { Text(Loc.s("retry")) }
+            TextButton(onClick = { showSearch = true }) { Text(Loc.s("search_a_city"), color = Blue) }
         }
         return
     }
@@ -186,7 +186,7 @@ class MainActivity : ComponentActivity() {
                 Text(w.desc, color = Color.White, fontSize = 12.sp)
                 Text((if (isGps) "GPS · ${w.place}" else w.place) + "  ·  H ${w.high}° · L ${w.low}°", color = Grey, fontSize = 11.sp, modifier = Modifier.clickable { saveGps(); loadFromGps() })
             }
-            Text("Search city", color = Gold, fontSize = 14.sp, modifier = Modifier.clickable { showSearch = true })
+            Text(Loc.s("search_city"), color = Gold, fontSize = 14.sp, modifier = Modifier.clickable { showSearch = true })
         }
         UnitsToggle(units) { onUnitsChange(it) }
         // Two slides (v0.5.39, Den): slide 1 is the ONE screen, NO
@@ -247,12 +247,12 @@ class MainActivity : ComponentActivity() {
             if (slots.isNotEmpty()) {
                 Column(Modifier.fillMaxWidth().padding(top = 2.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        val lbl = slot?.let { "${it.dayLabel} ${it.dateLabel} · %02d:00".format(it.hour) } ?: "NOW"
+                        val lbl = slot?.let { "${it.dayLabel} ${it.dateLabel} · %02d:00".format(it.hour) } ?: Loc.s("now")
                         val tmp = slot?.temp ?: w.temp
                         Text("$lbl · $tmp${w.tU()}", color = if (slot != null) Gold else Grey, fontSize = 15.sp,
                             fontWeight = FontWeight.Bold, modifier = Modifier.width(236.dp))
                         Spacer(Modifier.weight(1f))
-                        if (slot != null) Text("LIVE", color = Gold, fontSize = 13.sp, fontWeight = FontWeight.Bold,
+                        if (slot != null) Text(Loc.s("live"), color = Gold, fontSize = 13.sp, fontWeight = FontWeight.Bold,
                             modifier = Modifier.clickable { scrubIdx = null })
                     }
                     TimelineSlider(slots = slots, value = scrubIdx ?: nowIdx,
@@ -301,7 +301,7 @@ class MainActivity : ComponentActivity() {
                     .clickable { scope.launch { pagerState.animateScrollToPage(i) } })
             }
         }
-        Text("Live data · OpenWeatherMap", color = Grey, fontSize = 11.sp, modifier = Modifier.align(Alignment.CenterHorizontally).padding(bottom = 8.dp))
+        Text(Loc.s("live_data"), color = Grey, fontSize = 11.sp, modifier = Modifier.align(Alignment.CenterHorizontally).padding(bottom = 8.dp))
         LaunchedEffect(skiNonce) {
             if (skiData == null) {
                 val u = units

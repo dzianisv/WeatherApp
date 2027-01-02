@@ -1,8 +1,9 @@
 # WeatherApp — store listing (ASO per the `aso` skill + app-builder §10, rewritten 2026-12-29: title carries primary keyword + snow differentiator at 30/30, short leads with "live weather forecast", full description keyword-front-loaded with the snowdrift walker and Ski Pack use cases)
 
 ## Google Play (primary)
-- **Title (30/30):** WeatherApp: Rain Snow Sun Wind
+- **Title:** Weather — RENAMED 2027-01-01 (Den): plain word, no "App", no keyword format. Localized titles: ru «Погода», es "Tiempo", pt "Clima", hi «मौसम», id "Cuaca", de "Wetter". Launcher label = @string/app_name with the same per-locale values.
 - **Short description (80/80):** Live weather forecast: animated rain, snow, sun & wind, snow depth, ski reports.
+- **Localized listings (applied live 2027-01-01, readback-verified):** all 7 locales (en-US, ru-RU, es-ES, pt-BR, hi-IN, id, de-DE — the StoryCam set) carry a localized title + short + full description; source = apply_listings.py in the project root. Full description refreshed the same day (one screen, timeline slider, Cheburashka).
 - **Category:** Weather
 - **Full description:**
 Live weather forecast, brought to life. WeatherApp animates the sky above a floating disc: rain and snow fall at the real precipitation rate, sunshine and clouds get their own art, the wind vane points the real wind direction — and when snow piles up, a little walker wades through the drift at the true snow depth, ankle, knee or waist deep.

@@ -84,7 +84,7 @@ jobs:
         run: |
           git clone --depth 1 --branch main "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}.git" repo
           mkdir -p "repo/docs/smoke-screenshots/$TAG"
-          cp captures/cap-overview.png captures/cap-overview-snow.png captures/cap-slider.png captures/cap-ski-screen.png captures/cap-search.png captures/animation-walk.gif "repo/docs/smoke-screenshots/$TAG/"
+          cp captures/cap-overview.png captures/cap-overview-snow.png captures/cap-slider.png captures/cap-ski-screen.png captures/cap-search.png captures/cap-overview-ru.png captures/animation-walk.gif "repo/docs/smoke-screenshots/$TAG/"
           cd repo
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
@@ -101,7 +101,7 @@ jobs:
           SMOKE=$(grep -c PASS captures/smoke.txt || true)
           RAW="https://raw.githubusercontent.com/${{ github.repository }}/main/docs/smoke-screenshots/$TAG"
           cat > body.md <<EOF
-          WeatherApp $TAG — signed release APK + AAB attached (upload-keystore signing).
+          Weather $TAG — signed release APK + AAB attached (upload-keystore signing).
 
           **New in this build:** $HEADLINE
 
@@ -132,9 +132,13 @@ jobs:
           City search:
 
           ![Search]($RAW/cap-search.png)
+
+          Main screen, Russian locale:
+
+          ![Russian locale]($RAW/cap-overview-ru.png)
           EOF
           gh release edit "$TAG" --notes-file body.md
-          gh release upload "$TAG" captures/cap-overview.png captures/cap-overview-snow.png captures/cap-slider.png captures/cap-ski-screen.png captures/cap-search.png captures/animation-walk.gif --clobber
+          gh release upload "$TAG" captures/cap-overview.png captures/cap-overview-snow.png captures/cap-slider.png captures/cap-ski-screen.png captures/cap-search.png captures/cap-overview-ru.png captures/animation-walk.gif --clobber
       - name: Promote to production
         env:
           PLAY_SERVICE_ACCOUNT_JSON: "${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}"

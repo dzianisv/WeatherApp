@@ -61,7 +61,7 @@ import kotlin.math.*
 @Composable fun UnitsToggle(units: String, onChange: (String) -> Unit) {
     Row(Modifier.fillMaxWidth().padding(bottom = 4.dp), horizontalArrangement = Arrangement.Center) {
         Row(Modifier.background(Color(0xFF26262B), RoundedCornerShape(50)).padding(4.dp)) {
-            for ((u, label) in listOf("imperial" to "°F  Imperial", "metric" to "°C  Metric")) {
+            for ((u, label) in listOf("imperial" to "°F  " + Loc.s("imperial"), "metric" to "°C  " + Loc.s("metric"))) {
                 val sel = units == u
                 Box(Modifier.background(if (sel) Gold else Color.Transparent, RoundedCornerShape(50))
                     .clickable { if (!sel) onChange(u) }.padding(horizontal = 18.dp, vertical = 7.dp)) {
@@ -177,13 +177,13 @@ import kotlin.math.*
     val pop = slot?.popPct ?: w.popPct
     val snow = slot?.isSnow ?: w.isSnow
     Column(Modifier.fillMaxWidth()) {
-        Text("PRECIPITATION", color = Gold, fontSize = 12.sp, fontWeight = FontWeight.Medium)
+        Text(Loc.s("precipitation"), color = Gold, fontSize = 12.sp, fontWeight = FontWeight.Medium)
         Spacer(Modifier.height(4.dp))
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            MiniStat("RATE", if (w.imp()) String.format("%.2f IN/DAY", rate) else String.format("%.1f MM/DAY", rate), highlight = true)
-            MiniStat("CHANCE", "$pop%")
-            MiniStat("TYPE", if (snow) "SNOW" else if (rate > 0) "RAIN" else "NONE")
-            if (depthCm >= 1f) MiniStat("SNOW DEPTH",
+            MiniStat(Loc.s("rate"), if (w.imp()) String.format("%.2f IN/DAY", rate) else String.format("%.1f MM/DAY", rate), highlight = true)
+            MiniStat(Loc.s("chance"), "$pop%")
+            MiniStat(Loc.s("type"), if (snow) Loc.s("snow") else if (rate > 0) Loc.s("rain") else Loc.s("none"))
+            if (depthCm >= 1f) MiniStat(Loc.s("snow_depth"),
                 if (w.imp()) String.format("%.0f IN · %s", depthCm / 2.54f, snowLevel(depthCm))
                 else String.format("%.0f CM · %s", depthCm, snowLevel(depthCm)), highlight = true)
         }
@@ -193,13 +193,13 @@ import kotlin.math.*
 // Compact wind & air block: wind speed/direction, gust, AQI, visibility.
 @Composable fun CompactWindAir(w: Wx) {
     Column(Modifier.fillMaxWidth()) {
-        Text("WIND & AIR", color = Gold, fontSize = 12.sp, fontWeight = FontWeight.Medium)
+        Text(Loc.s("wind_air"), color = Gold, fontSize = 12.sp, fontWeight = FontWeight.Medium)
         Spacer(Modifier.height(4.dp))
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            MiniStat("WIND", "${w.windMph} ${w.wU()} ${w.windDir}", highlight = true)
-            MiniStat("GUST", if (w.gustMph > 0) "${w.gustMph} ${w.wU()}" else "--")
+            MiniStat(Loc.s("wind"), "${w.windMph} ${w.wU()} ${w.windDir}", highlight = true)
+            MiniStat(Loc.s("gust"), if (w.gustMph > 0) "${w.gustMph} ${w.wU()}" else "--")
             MiniStat("AQI", w.aqi)
-            MiniStat("VISIBILITY", if (w.visibilityMi >= 0) String.format("%.1f %s", w.visibilityMi, if (w.imp()) "MI" else "KM") else "--")
+            MiniStat(Loc.s("visibility"), if (w.visibilityMi >= 0) String.format("%.1f %s", w.visibilityMi, if (w.imp()) "MI" else "KM") else "--")
         }
     }
 }
@@ -221,16 +221,16 @@ import kotlin.math.*
     val board = !bike && (fresh > 0 || currentSnow)
     val heroRes = when { bike -> R.drawable.chebu_bike; board -> R.drawable.chebu_board; else -> R.drawable.chebu_winter }
     val verdict = when {
-        data == null -> "Loading resorts…"
-        bike -> "Warm on the mountain — mountain-bike weather."
-        board && fresh > 0 -> "Good snow — fresh snow at $fresh of ${data!!.size} resorts."
-        board -> "Snow on the ground — a snowboard day."
-        else -> "Cold and dry — no fresh snow today."
+        data == null -> Loc.s("verdict_loading")
+        bike -> Loc.s("verdict_bike")
+        board && fresh > 0 -> Loc.fmt("verdict_fresh", fresh, data!!.size)
+        board -> Loc.s("verdict_board")
+        else -> Loc.s("verdict_cold")
     }
     Column(Modifier.fillMaxSize().background(Bg).then(if (embedded) Modifier else Modifier.statusBarsPadding()).padding(horizontal = 20.dp)) {
-        Text(if (embedded) "← Weather" else "← Back", color = Blue, fontSize = 16.sp, modifier = Modifier.padding(top = 12.dp, bottom = 4.dp).clickable { onBack() })
-        Text("Ski Pack", color = Gold, fontSize = 24.sp, fontWeight = FontWeight.Bold)
-        Text("Tahoe resorts · new snow is a 10:1 estimate from live precipitation", color = Grey, fontSize = 12.sp)
+        Text(if (embedded) "← " + Loc.s("app_name") else Loc.s("back"), color = Blue, fontSize = 16.sp, modifier = Modifier.padding(top = 12.dp, bottom = 4.dp).clickable { onBack() })
+        Text(Loc.s("ski_pack"), color = Gold, fontSize = 24.sp, fontWeight = FontWeight.Bold)
+        Text(Loc.s("ski_subtitle"), color = Grey, fontSize = 12.sp)
         ChebuFigure(fallbackTempC, height = 190.dp, outfitRes = heroRes)
         Text(verdict, color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold,
             modifier = Modifier.align(Alignment.CenterHorizontally).padding(bottom = 8.dp))
@@ -239,9 +239,9 @@ import kotlin.math.*
         } else if (data.isEmpty()) {
             Box(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text("Couldn't load resorts.", color = Color.White)
+                    Text(Loc.s("resorts_error"), color = Color.White)
                     Button(onClick = onRetry, modifier = Modifier.padding(top = 12.dp),
-                        colors = ButtonDefaults.buttonColors(containerColor = Gold, contentColor = Color.Black)) { Text("Retry") }
+                        colors = ButtonDefaults.buttonColors(containerColor = Gold, contentColor = Color.Black)) { Text(Loc.s("retry")) }
                 }
             }
         } else {
@@ -253,17 +253,17 @@ import kotlin.math.*
                             Text("${rw.temp}${if (rw.units == "imperial") "°F" else "°C"}", color = Gold, fontSize = 18.sp, fontWeight = FontWeight.Bold)
                         }
                         val snowTxt = when {
-                            rw.precipInPerDay <= 0.0 -> "no new snow today"
-                            rw.isSnow -> "≈ new snow " + (if (rw.units == "imperial") String.format("%.1f IN", rw.precipInPerDay * 10) else String.format("%.0f CM", rw.precipInPerDay))
-                            else -> "rain today — " + (if (rw.units == "imperial") String.format("%.2f IN", rw.precipInPerDay) else String.format("%.1f MM", rw.precipInPerDay))
+                            rw.precipInPerDay <= 0.0 -> Loc.s("no_new_snow")
+                            rw.isSnow -> Loc.s("new_snow") + (if (rw.units == "imperial") String.format("%.1f IN", rw.precipInPerDay * 10) else String.format("%.0f CM", rw.precipInPerDay))
+                            else -> Loc.s("rain_today") + (if (rw.units == "imperial") String.format("%.2f IN", rw.precipInPerDay) else String.format("%.1f MM", rw.precipInPerDay))
                         }
-                        Text("base ${if (rw.units == "imperial") "${r.baseFt} FT" else "${(r.baseFt * 0.3048).roundToInt()} M"} · ${rw.desc.lowercase()} · $snowTxt · wind ${rw.windMph} ${if (rw.units == "imperial") "MPH" else "KM/H"}",
+                        Text("${Loc.s("base")} ${if (rw.units == "imperial") "${r.baseFt} FT" else "${(r.baseFt * 0.3048).roundToInt()} M"} · ${rw.desc.lowercase()} · $snowTxt · ${Loc.s("wind_word")} ${rw.windMph} ${if (rw.units == "imperial") "MPH" else "KM/H"}",
                             color = Grey, fontSize = 13.sp)
                     }
                     Divider(color = Color(0xFF333333))
                 }
                 Spacer(Modifier.height(10.dp))
-                Text("Tap a resort to open it as your place. Live data · OpenWeatherMap", color = Grey, fontSize = 11.sp)
+                Text(Loc.s("tap_resort_hint"), color = Grey, fontSize = 11.sp)
             }
         }
     }
@@ -281,13 +281,13 @@ import kotlin.math.*
         results = try { Api.searchCities(q.trim()) } catch (e: Exception) { listOf() }
     }
     Column(Modifier.fillMaxSize().background(Bg).statusBarsPadding().padding(20.dp)) {
-        Text("← Back", color = Blue, fontSize = 16.sp, modifier = Modifier.padding(bottom = 12.dp).clickable { onBack() })
-        OutlinedTextField(value = q, onValueChange = { q = it }, label = { Text("Search city or place") },
+        Text(Loc.s("back"), color = Blue, fontSize = 16.sp, modifier = Modifier.padding(bottom = 12.dp).clickable { onBack() })
+        OutlinedTextField(value = q, onValueChange = { q = it }, label = { Text(Loc.s("search_hint")) },
             singleLine = true, modifier = Modifier.fillMaxWidth(),
             colors = OutlinedTextFieldDefaults.colors(focusedTextColor = Color.White, unfocusedTextColor = Color.White))
-        Text("⌖ Use my location", color = Color.White, fontSize = 17.sp,
+        Text(Loc.s("use_location_row"), color = Color.White, fontSize = 17.sp,
             modifier = Modifier.padding(vertical = 16.dp).clickable { onGps() })
-        if (searched && results.isEmpty()) Text("No places found. Check the spelling.", color = Grey)
+        if (searched && results.isEmpty()) Text(Loc.s("no_places"), color = Grey)
         LazyColumn { items(results) { c ->
             Column(Modifier.fillMaxWidth().clickable { onPick(c) }.padding(vertical = 12.dp)) {
                 Text(c.name, color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.Bold)

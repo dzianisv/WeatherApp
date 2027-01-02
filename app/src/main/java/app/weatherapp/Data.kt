@@ -65,13 +65,13 @@ data class HourSlot(val hour: Int, val temp: Int, val precip: Double, val isSnow
 // "2027-01-02" -> "JAN 2" (the slider readout shows the calendar date
 // next to the weekday — Den, 2027-01-01: he must see WHICH date and
 // time the slider points at).
-val MONTHS_SHORT = arrayOf("JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "OCT", "NOV", "DEC")
+// Month abbreviations live in Loc (localized); dateLabelOf uses Loc.months.
 fun dateLabelOf(key: String): String {
     val p = key.split("-")
     if (p.size != 3) return ""
     val m = p[1].toIntOrNull() ?: return ""
     val d = p[2].toIntOrNull() ?: return ""
-    return "${MONTHS_SHORT[(m - 1).coerceIn(0, 11)]} $d"
+    return "${Loc.months[(m - 1).coerceIn(0, 11)]} $d"
 }
 data class Wx(val place: String, val temp: Int, val feels: Int, val high: Int, val low: Int,
               val humidity: Int, val dewPoint: Int, val pressure: Int, val visibilityMi: Double,
@@ -89,8 +89,7 @@ fun Wx.imp() = units == "imperial"
 fun Wx.tU() = if (imp()) "°F" else "°C"
 fun Wx.wU() = if (imp()) "MPH" else "KM/H"
 fun dirName(deg: Double): String {
-    val dirs = listOf("N","NE","E","SE","S","SW","W","NW")
-    return dirs[((deg / 45).roundToInt() % 8 + 8) % 8]
+    return Loc.compass[((deg / 45).roundToInt() % 8 + 8) % 8]
 }
 fun dewPoint(temp: Double, rh: Int, imperial: Boolean): Int { // Magnus, computed on-device (not in OpenWeather 2.5)
     val tc = if (imperial) (temp - 32) * 5 / 9 else temp
@@ -122,13 +121,13 @@ object Api {
 
     suspend fun load(lat: Double, lon: Double, fallbackName: String, units: String = "imperial"): Wx = withContext(Dispatchers.IO) {
         val imp = units == "imperial"
-        val cur = getJson("$B/data/2.5/weather?lat=$lat&lon=$lon&units=$units&appid=$key")
-        val fc = getJson("$B/data/2.5/forecast?lat=$lat&lon=$lon&units=$units&appid=$key")
+        val cur = getJson("$B/data/2.5/weather?lat=$lat&lon=$lon&units=$units&lang=${Loc.owmLang}&appid=$key")
+        val fc = getJson("$B/data/2.5/forecast?lat=$lat&lon=$lon&units=$units&lang=${Loc.owmLang}&appid=$key")
         var aqi = "--"
         try {
             val aq = getJson("$B/data/2.5/air_pollution?lat=$lat&lon=$lon&appid=$key")
             val idx = aq.getJSONArray("list").getJSONObject(0).getJSONObject("main").getInt("aqi")
-            aqi = listOf("--","Good","Fair","Moderate","Poor","Very Poor")[idx]
+            aqi = Loc.aqi(idx)
         } catch (e: Exception) { /* keep -- */ }
 
         val m = cur.getJSONObject("main"); val w0 = cur.getJSONArray("weather").getJSONObject(0)
@@ -151,7 +150,7 @@ object Api {
             val it = list.getJSONObject(i)
             byDay.getOrPut(localDateKey(it.getLong("dt"))) { mutableListOf() }.add(it)
         }
-        val dayNames = listOf("SUN","MON","TUE","WED","THU","FRI","SAT")
+        val dayNames = Loc.days
         val fcDays = byDay.entries.take(7).mapIndexed { idx, (date, items) ->
             var hi = Double.MIN_VALUE; var lo = Double.MAX_VALUE; var pop = 0.0; var wMax = 0.0
             var rainMm = 0.0; var snowMm = 0.0; var snowW = 0.0; var rainW = 0.0; var c = "Clear"
@@ -212,14 +211,14 @@ object Api {
             val r1 = cur.optJSONObject("rain")?.optDouble("1h", 0.0) ?: 0.0
             val s1 = cur.optJSONObject("snow")?.optDouble("1h", 0.0) ?: 0.0
             val wSpd = cur.getJSONObject("wind").getDouble("speed")
-            days.add(DayF("TODAY", m.getDouble("temp_max").roundToInt(), m.getDouble("temp_min").roundToInt(),
+            days.add(DayF(Loc.s("today"), m.getDouble("temp_max").roundToInt(), m.getDouble("temp_min").roundToInt(),
                 cond, if (r1 + s1 > 0.0) 100 else 0,
                 if (imp) (r1 + s1) * 24.0 / 25.4 else (r1 + s1) * 24.0,
                 isSnowNow || s1 > r1,
                 if (imp) wSpd.roundToInt() else (wSpd * 3.6).roundToInt()))
         }
         days.addAll(fcDays.take(7 - days.size).mapIndexed { i, (_, d) ->
-            if (i == 0 && fcDays.firstOrNull()?.first == todayKey) d.copy(label = "TODAY") else d })
+            if (i == 0 && fcDays.firstOrNull()?.first == todayKey) d.copy(label = Loc.s("today")) else d })
         // Observed-now guard for TODAY: the live condition is ground truth
         // the model cannot overrule. If it is snowing NOW and today has
         // precipitation, today is a snow day even when the forecast model

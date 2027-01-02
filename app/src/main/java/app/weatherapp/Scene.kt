@@ -268,7 +268,7 @@ fun chebuFor(tempC: Double, raining: Boolean): Int =
 }
 
 // Level words are on the human figure scale (175 cm), same as the ruler.
-fun snowLevel(cm: Float): String = when {
-    cm < 15f -> "ANKLE"; cm < 55f -> "KNEE"; cm < 80f -> "THIGH"
-    cm < 100f -> "HIPS"; cm < 120f -> "WAIST"; cm < 145f -> "CHEST"; else -> "NECK"
-}
+fun snowLevel(cm: Float): String = Loc.level(when {
+    cm < 15f -> 0; cm < 55f -> 1; cm < 80f -> 2
+    cm < 100f -> 3; cm < 120f -> 4; cm < 145f -> 5; else -> 6
+})

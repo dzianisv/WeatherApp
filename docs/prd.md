@@ -78,6 +78,19 @@ This section is the live product spec; the v0.2 wireframe PRD below is history.
     A build that fails the gate is deleted, never promoted.
 18. The GitHub release page is complete — screenshots + animation
     embedded and attached — BEFORE the release is reported done.
+19. The app is named "Weather" — launcher label and Play title are the
+    plain word, localized per locale (ru «Погода», es "Tiempo",
+    pt "Clima", hi «मौसम», id "Cuaca", de "Wetter"). No "App" in the
+    name. The package id stays app.weatherapp. (Den, 2027-01-01.)
+20. The app follows the SYSTEM locale in 7 locales (en, ru, es, pt,
+    hi, id, de — the Play listing set). EVERYTHING user-visible is
+    translated: block labels, the slider readout AND the drag bubble,
+    weekday and month names, compass points, AQI and snow-depth level
+    words, the Ski slide, search, onboarding and errors; weather
+    descriptions come localized from OpenWeather (lang parameter).
+    The smoke gate captures the main screen in Russian and asserts
+    the RU labels are composed, on-screen and unclipped.
+    (Den, 2027-01-01.)
 
 ---
 
